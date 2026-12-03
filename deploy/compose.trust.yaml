@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/run/certs/truststore
+    volumes:
+      - type: bind
+        source: ${JVM_TRUST_STORE:?Set the absolute path to a JVM truststore containing the proxy CA}
+        target: /run/certs/truststore
+        read_only: true
+        bind:
+          create_host_path: false

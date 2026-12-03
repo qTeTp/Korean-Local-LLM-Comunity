@@ -1,0 +1,82 @@
+# 배포 및 복구
+
+[배포용 Compose](../deploy/compose.yaml)는 Caddy에서 정적 SPA와 HTTPS를 제공하고 `/api`를 같은 출처의 Spring Boot로 전달한다. 상세 주소는 SPA로 연결한다. 자산이나 API가 없으면 해당 요청의 오류 응답을 반환한다. API와 DB는 호스트에 포트를 열지 않고, 세션 쿠키에 Secure, HttpOnly, SameSite=Lax를 적용한다. 개발 모드는 [README](../README.md)를 참고한다.
+
+## 빌드와 기동
+
+Node.js 24, JDK 21, Maven, Docker Compose가 있는 호스트의 저장소 루트에서 실행한다.
+
+```sh
+npm ci
+npm run typecheck
+VITE_ENABLE_POSTS_API=true npm run build
+mvn -f backend/pom.xml verify
+```
+
+Caddy에 `dist/`를, API 컨테이너에 실행 JAR를 읽기 전용으로 마운트한다. PostgreSQL이 준비되면 API가 Flyway 마이그레이션을 실행한다. 배포별 이미지 버전과 빌드 산출물을 보관한다.
+
+환경변수 파일을 저장소 밖에 만들고 접근 권한을 제한한다. `POSTGRES_PASSWORD`를 지정하며 초기화한 DB에는 기존 비밀번호를 사용한다. 명령의 `/secure/local-ai.env`는 실제 파일 경로로 바꾼다.
+
+| 변수 | 기본값·용도 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | 필수. 비밀 저장소에서 주입 |
+| `SITE_ADDRESS` | `https://localhost`. 공개 운영에서는 공인 인증서를 발급할 실제 도메인 |
+| `WEB_BIND` | `127.0.0.1`. 공개 운영에서는 방화벽으로 접근을 제어할 인터페이스 주소 |
+| `HTTP_PORT`, `HTTPS_PORT` | `80`, `443`. 기본값을 바꿀 때 `SITE_ADDRESS`에도 HTTPS 포트를 지정 |
+| `APP_DB_NAME` | `local_ai_lab`. 별도 DB를 복원해 연결할 때 사용 |
+
+```sh
+stack=(docker compose -p local-ai-production -f deploy/compose.yaml --env-file /secure/local-ai.env)
+"${stack[@]}" config --quiet
+"${stack[@]}" up -d
+"${stack[@]}" ps
+```
+
+로컬에서 기본 포트를 사용하기 어렵다면 환경변수 파일에 `SITE_ADDRESS=https://localhost:8443`, `HTTP_PORT=8089`, `HTTPS_PORT=8443`을 지정한다. Caddy의 로컬 CA로 확인한다.
+
+```sh
+"${stack[@]}" cp web:/data/caddy/pki/authorities/local/root.crt /tmp/local-ai-root.crt
+curl --cacert /tmp/local-ai-root.crt -fsS https://localhost:8443/api/feed
+```
+
+공개 운영 서버에서는 DNS, 접근 가능한 HTTP·HTTPS 포트, 공인 인증서를 확인한다. 공개 상세 링크, 회원가입·로그인, 모바일 화면을 다시 검증한다. 조직 프록시를 통해 Atom 피드에 접속하고 별도 CA가 필요한 환경에서는 검증된 JVM truststore를 읽기 전용으로 마운트한다. 환경변수 파일에 `JVM_TRUST_STORE` 절대 경로를 지정한 뒤 Compose 명령에 `-f deploy/compose.trust.yaml`을 추가한다. 공개 CA로 연결되는 호스트에서는 기본 Compose만 사용한다. 월 0~3만 원은 초기 운영비 목표다. 실제 VPS·도메인·백업 비용은 공급자 선정 후 확인한다.
+
+## 백업과 복원
+
+백업에 개인정보와 비밀번호 해시가 포함된다. 권한을 제한하고 운영 백업은 별도 저장소에 암호화해 보관한다. 아래는 위의 Bash 배열 `stack`을 정의한 상태에서 실행하는 예다.
+
+```sh
+set -euo pipefail
+umask 077
+backup="$(mktemp /tmp/local-ai-pg.XXXXXX)"
+"${stack[@]}" exec -T db pg_dump -U local_ai_lab -d local_ai_lab --format=custom --no-owner --no-acl > "$backup"
+"${stack[@]}" exec -T db pg_restore --list < "$backup" >/dev/null
+
+"${stack[@]}" exec -T db createdb -U local_ai_lab local_ai_lab_restore_check
+"${stack[@]}" exec -T db pg_restore -U local_ai_lab -d local_ai_lab_restore_check --no-owner --no-acl --single-transaction --exit-on-error < "$backup"
+"${stack[@]}" exec -T db psql -U local_ai_lab -d local_ai_lab_restore_check -v ON_ERROR_STOP=1 -c 'SELECT version, success FROM flyway_schema_history ORDER BY installed_rank'
+```
+
+복원 연습은 운영 트래픽과 분리된 스택에서 빈 DB 이름으로 진행한다. 검증 스택에서는 `APP_DB_NAME=local_ai_lab_restore_check "${stack[@]}" up -d --no-deps api`로 API를 새 DB에 연결하고 로그인, 게시글·댓글, LAB 결과, 발행 소식을 확인한다. 실제 전환 시 검증한 DB 이름을 환경 설정에 저장한다.
+
+장애 시 Caddy, API, DB 로그와 `/api/feed`를 확인한다. 직전 릴리스와 백업으로 복구 가능한 시점을 판단한다. 스키마 변경이 있었다면 이전 앱과 현재 스키마의 호환성을 확인한다. PostgreSQL 및 Caddy 볼륨은 배포 갱신 사이에 보존한다. [FEED 수집 운영](news-curation.md)
+
+## 공개 운영에 남은 작업
+
+승인된 운영 서버, 도메인·DNS, 접근 권한을 확보한 뒤 공인 인증서와 외부 접속을 검증한다. 운영 트래픽에 맞는 인증 요청 속도 제한, 백업 보관 위치와 일정, 모니터링·알림을 구성한다. [진행 현황](progress.md)
+
+## Render Free와 Neon
+
+Render에서 GitHub의 `main`을 연결하고 **Web Service**, **Docker**, **Free ($0/month)**를 선택한다. Root Directory는 비워두고 Dockerfile 경로는 `./Dockerfile`을 사용한다. Health Check Path는 `/healthz`로 설정한다.
+
+Dockerfile은 React 프로덕션 빌드를 Spring Boot 실행 JAR 안에 넣는다. Render가 제공하는 `PORT`에 바인딩하고, 상세 주소와 API를 같은 HTTPS 출처에서 제공한다. 시작 시 Flyway가 PostgreSQL 스키마를 적용한다. 정기 헬스체크는 애플리케이션 응답만 확인하여 유휴 Neon을 깨우지 않는다.
+
+Neon의 직접 연결 호스트와 DB 이름을 사용하고 아래 값을 Render의 **Environment Variables**에 입력한다.
+
+| 변수 | 값 |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<Neon 직접 연결 호스트>/<DB 이름>?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` |
+| `SPRING_DATASOURCE_USERNAME` | Neon의 데이터베이스 역할 이름 |
+| `SPRING_DATASOURCE_PASSWORD` | 해당 Neon 역할의 비밀번호 |
+
+Neon 비밀번호는 Render에서 직접 입력한다. 처음에는 새 Neon DB를 사용한다. 배포 후 공개 URL에서 `/healthz`와 `/api/feed`, 로그인, 상세 주소 직접 이동을 확인한다. Render 무료 인스턴스와 Neon의 실제 응답 시간 및 메모리 사용은 서비스 생성 후 확인한다.
