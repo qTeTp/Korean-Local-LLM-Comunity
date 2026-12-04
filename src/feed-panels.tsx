@@ -461,6 +461,7 @@ export function FeedAdmin() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: true }>();
   const [source, setSource] = useState("ollama");
+  const savedEdit = useRef<{ id: string; revision: number } | null>(null);
   const result = useFeed<Draft[]>(adminPath, revision);
   const summaryConfig = useFeed<{ enabled: boolean }>(adminPath + "/summary-config");
   const requestedStatus = filters.get("status") ?? "";
@@ -476,6 +477,20 @@ export function FeedAdmin() {
       (!statusFilter || draft.status === statusFilter) &&
       (!sourceFilter || draft.sourceName === sourceFilter),
   );
+
+  useEffect(() => {
+    const saved = savedEdit.current;
+    if (!saved || !result) return;
+    if (result.error) {
+      savedEdit.current = null;
+      return;
+    }
+    const updated = result.data?.find((draft) => draft.id === saved.id);
+    if (updated && updated.revision > saved.revision) {
+      savedEdit.current = null;
+      document.getElementById("feed-draft-" + saved.id)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [result]);
 
   function updateFilter(key: "status" | "source", value: string) {
     const next = new URLSearchParams(window.location.search);
@@ -590,7 +605,7 @@ export function FeedAdmin() {
             </AdminEmpty>
           )}
           {filteredDrafts.map((draft) => (
-            <article className="admin-row admin-feed-row" key={draft.id}>
+            <article className="admin-row admin-feed-row" id={"feed-draft-" + draft.id} key={draft.id}>
               <div className="admin-row-content">
                 <div className="admin-meta">
                   <span className="admin-badge" data-tone={draft.status === "PUBLISHED" ? "success" : draft.status === "DRAFT" ? "attention" : "muted"}>
@@ -687,6 +702,7 @@ export function FeedAdmin() {
           cancel={closeEditor}
           onSave={(data) => act(async () => {
             await change(editing ? adminPath + "/" + editing.id : adminPath, editing ? "PUT" : "POST", data);
+            if (editing) savedEdit.current = { id: editing.id, revision: editing.revision };
             setEditor(undefined);
             return "초안을 저장했습니다.";
           })}

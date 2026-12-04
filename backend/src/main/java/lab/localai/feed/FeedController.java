@@ -54,8 +54,14 @@ class FeedController {
     List<Draft> drafts() {
         return database.sql("SELECT " + PUBLIC_FIELDS + " " + """
             , status, revision FROM feed_articles
-            ORDER BY CASE status WHEN 'DRAFT' THEN 0 WHEN 'PUBLISHED' THEN 1 ELSE 2 END,
-                created_at DESC, id DESC
+            ORDER BY CASE
+                WHEN status = 'DRAFT' AND summary <> '' THEN 0
+                WHEN status = 'DRAFT' THEN 1
+                WHEN status = 'PUBLISHED' THEN 2
+                ELSE 3
+                END,
+                CASE WHEN status = 'DRAFT' THEN COALESCE(draft_edited_at, created_at) ELSE created_at END DESC,
+                id DESC
             """).query(Draft.class).list();
     }
 
@@ -75,7 +81,8 @@ class FeedController {
         try {
             int changed = database.sql("""
                 UPDATE feed_articles SET title = :title, summary = :summary, category = :category,
-                    source_name = :source, source_url = :url, source_date = :date, revision = revision + 1
+                    source_name = :source, source_url = :url, source_date = :date,
+                    draft_edited_at = clock_timestamp(), revision = revision + 1
                 WHERE id = :id AND status = 'DRAFT' AND revision = :revision
                 """).param("id", id).param("revision", draft.revision())
                 .param("title", draft.title()).param("summary", draft.summary()).param("category", draft.category())

@@ -12,7 +12,7 @@
 - 수집은 관리자가 직접 요청한다. Ollama와 llama.cpp의 공식 GitHub Releases Atom 응답을 검증했다. 프로젝트명과 태그로 제목을 만들고, 원문 주소와 Atom 갱신 날짜(UTC)만 저장한다. 본문과 이미지, 작성자 정보는 가져오지 않는다. [Ollama 피드](https://github.com/ollama/ollama/releases.atom) · [llama.cpp 피드](https://github.com/ggml-org/llama.cpp/releases.atom)
 - `/admin/feed`의 **소식 가져오기**에서 Hugging Face 공식 블로그와 Hub 신규 텍스트 생성 모델을 선택할 수 있다. 출처별 요청 한 번에 최대 20건을 처리한다. 블로그는 제목·원문 주소·게시일, Hub는 모델 ID·모델 페이지 주소·등록일을 저장한다. 블로그는 개발 환경, Hub는 모델로 분류한다. 두 출처 모두 별도 API 키 없이 요청한다. [공식 블로그 RSS](https://huggingface.co/blog/feed.xml) · [Hub API](https://huggingface.co/docs/hub/api)
 - Hacker News는 Top Stories의 상위 15개를 조회해 로컬 AI, 추론, 양자화 등과 관련된 제목을 선별한다. 제목·토론 링크·게시일을 개발 환경 분류의 초안으로 저장한다. [Hacker News API](https://github.com/HackerNews/API)
-- 편집 목록은 상태와 출처를 URL로 보존한다. 최근 수집 이력에는 수동·정기 실행의 성공, 추가·중복 건수와 실패 이유를 표시한다.
+- 편집 목록은 상태와 출처를 URL로 보존한다. 편집 요약을 저장해 발행할 수 있는 초안을 먼저 표시하고, 각 초안 그룹은 최근 수정·생성 순으로 정렬한다. 최근 수집 이력에는 수동·정기 실행의 성공, 추가·중복 건수와 실패 이유를 표시한다.
 - 정규화된 원문 주소에 유일 제약을 건다. 동일 원문을 다시 가져오면 추가하지 않으며 기존 편집과 발행 상태를 보존한다. 수집 초안은 저장된 편집 요약이 있어야 발행할 수 있다.
 - 관리자 편집 창의 **원문 가져오기**는 입력된 공개 HTTPS 원문에서 발췌를 채운다. Hacker News는 공식 API에서 외부 기사 링크를 찾고, 자체 게시물은 게시글 본문을 사용한다. 링크로부터 읽을 수 있는 텍스트가 없으면 직접 붙여넣을 수 있다. [Hacker News API](https://github.com/HackerNews/API)
 - 모델을 설정한 상태에서 발췌란을 비워 두고 **한국어 요약 생성**을 누르면 원문을 가져온 뒤 요약 요청을 보낸다. 최대 6,000자의 발췌와 제안은 편집 화면에서 검토한다. 편집 요약을 저장하고 관리자가 승인하면 공개된다. 원문 발췌는 기사 DB에 저장하지 않는다. [요약 모델 설정](deployment.md#소식-요약-모델)
