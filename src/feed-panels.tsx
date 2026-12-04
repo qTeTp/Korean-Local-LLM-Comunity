@@ -214,6 +214,7 @@ function DraftForm({
         summary_request: "요약 서비스가 요청 형식을 거부했습니다. 모델 ID와 사용 가능한 요청 옵션을 확인해 주세요.",
         summary_empty: "모델이 빈 요약을 반환했습니다. 추론 모드 설정을 확인해 주세요.",
         summary_truncated: "모델이 요약을 끝내기 전에 응답이 잘렸습니다. 더 짧은 발췌로 다시 시도해 주세요.",
+        summary_language: "모델에 다시 요청했지만 한국어 요약을 받지 못했습니다. 요약을 직접 작성하거나 다시 시도해 주세요.",
         summary_response: "모델의 응답 형식이 예상과 다릅니다.",
         summary_timeout: "요약 모델의 응답 시간이 초과되었습니다.",
         summary_connection: "요약 모델에 연결하지 못했습니다. API 주소와 서버의 네트워크 설정을 확인해 주세요.",
