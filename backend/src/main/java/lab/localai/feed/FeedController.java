@@ -26,11 +26,13 @@ class FeedController {
     private final JdbcClient database;
     private final FeedImporter importer;
     private final FeedSummarizer summarizer;
+    private final FeedExcerptReader excerptReader;
 
-    FeedController(JdbcClient database, FeedImporter importer, FeedSummarizer summarizer) {
+    FeedController(JdbcClient database, FeedImporter importer, FeedSummarizer summarizer, FeedExcerptReader excerptReader) {
         this.database = database;
         this.importer = importer;
         this.summarizer = summarizer;
+        this.excerptReader = excerptReader;
     }
 
     @GetMapping("/api/feed")
@@ -127,6 +129,12 @@ class FeedController {
             .body(new Summary(summarizer.summarize(input.excerpt())));
     }
 
+    @PostMapping("/api/admin/feed/excerpt")
+    ResponseEntity<FeedExcerptReader.Excerpt> readExcerpt(@RequestBody ExcerptInput input) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(excerptReader.read(input.sourceUrl()));
+    }
+
     private static DraftInput normalize(DraftInput input) {
         if (input.category() == null || !CATEGORIES.contains(input.category()) || input.sourceDate() == null
             || input.sourceDate().getYear() < 2000
@@ -181,5 +189,6 @@ class FeedController {
     record Created(UUID id) {}
     record SummaryConfig(boolean enabled) {}
     record SummaryInput(String excerpt) {}
+    record ExcerptInput(String sourceUrl) {}
     record Summary(String summary) {}
 }

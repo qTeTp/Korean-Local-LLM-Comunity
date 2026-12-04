@@ -44,7 +44,7 @@ Vite는 React/TypeScript SPA를 `dist/`에 빌드한다. `src/main.tsx`는 앱 �
 
 `GET /api/feed`는 최신 발행 소식 최대 100개를, `GET /api/feed/{id}`는 공개 상세를 조회한다. 관리자 API는 `/api/admin/feed`의 목록·작성, `/{id}` 수정, `/{id}/publish`·`/{id}/archive` 전환, `/import/{source}` 수집, `/import-runs` 최근 실행 이력으로 구성된다. 수정과 전환은 리비전이 일치해야 한다. 수동·정기 수집은 같은 초안 저장 경로를 사용한다. [수집 범위](news-curation.md#현재-구현)
 
-관리자 전용 `GET /api/admin/feed/summary-config`는 요약 사용 가능 여부를 제공하고, `POST /api/admin/feed/summary`는 발췌로 만든 제안문을 반환한다. DB 변경은 기존 작성·수정 경로에서 처리한다.
+관리자 전용 `GET /api/admin/feed/summary-config`는 요약 사용 가능 여부를 제공한다. `POST /api/admin/feed/excerpt`는 공개 원문에서 읽은 발췌와 실제 기사 주소를, `POST /api/admin/feed/summary`는 발췌로 만든 제안문을 반환한다. DB 변경은 기존 작성·수정 경로에서 처리한다.
 
 ## 목표 구조 초안
 

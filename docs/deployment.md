@@ -104,3 +104,17 @@ Render Free 웹 서비스가 유휴 상태로 중지되어 있으면 앱 내부 
 | `FEED_SUMMARY_API_KEY` | 모델 서버가 요구할 때만 등록하는 인증 키 |
 
 Render에서는 Render 서버에서 접속 가능한 HTTPS 모델 서버 주소를 사용한다. 원문 발췌 텍스트는 이 모델 서버로 전송되며, 응답의 요약은 관리자가 채택하고 저장할 때만 기사 데이터에 포함된다. 모델 서버는 스트리밍 없이 `max_tokens`를 받는 Chat Completions 호출을 지원해야 한다. [Ollama 호환 API](https://docs.ollama.com/api/openai-compatibility) · [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create)
+
+원문 가져오기는 공개 HTTPS 문서와 평문을 지원한다. 직접 연결은 검증한 공개 IPv4 주소로만 열고 이동 주소에도 같은 검사를 적용한다. `HTTPS_PROXY`가 있는 환경에서는 GitHub·Hugging Face·Hacker News의 고정 출처만 지원하며 프록시의 네트워크 허용 정책도 적용된다. 로그인·유료 접근이 필요한 페이지나 읽을 본문이 없는 페이지는 관리자에게 발췌 직접 입력을 안내한다.
+
+### NVIDIA NIM 사용
+
+| 변수 | 값 |
+| --- | --- |
+| `FEED_SUMMARY_API_URL` | `https://integrate.api.nvidia.com/v1/chat/completions` |
+| `FEED_SUMMARY_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `FEED_SUMMARY_API_KEY` | Render의 **Environment Variables**에 NVIDIA Build에서 발급한 키를 비밀 값으로 등록 |
+
+Cloud에서 `NVIDIA_API_KEY` HTTP 시크릿을 NVIDIA 공식 도메인에 연결했다면 같은 엔드포인트에서 해당 키를 사용할 수 있다. `FEED_SUMMARY_API_KEY`가 설정된 경우 이 값이 우선한다. Nemotron Lightning 요청은 `chat_template_kwargs.enable_thinking=false`를 보내고, 완결된 요약 본문을 편집 화면에 반환한다. [NVIDIA Build 모델](https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b)
+
+관리 화면의 요약 오류는 API 인증, 모델·주소, 요청 형식, 빈 응답과 응답 시간 초과를 구분한다. Render **Logs**의 `Summary request failed`에서 오류 코드와 요약 서비스의 HTTP 상태를 확인할 수 있다.

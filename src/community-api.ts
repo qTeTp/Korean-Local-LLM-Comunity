@@ -34,6 +34,7 @@ export async function change(
   method: "POST" | "PUT" | "DELETE",
   body?: object | URLSearchParams,
   errorMessages?: Readonly<Record<number, string>>,
+  failureCodes?: Readonly<Record<string, string>>,
 ) {
   const { csrfToken } = await getSession();
   const headers = new Headers({ "X-CSRF-TOKEN": csrfToken });
@@ -46,6 +47,13 @@ export async function change(
     body: body instanceof URLSearchParams ? body : body && JSON.stringify(body),
   });
   if (!response.ok) {
+    if (failureCodes && response.status === 502) {
+      const problem: { code?: unknown } | null = await response.json().catch(() => null);
+      const code = problem?.code;
+      if (typeof code === "string" && Object.hasOwn(failureCodes, code)) {
+        throw new Error(failureCodes[code]);
+      }
+    }
     const messages: Record<number, string> = {
       400: "입력값과 길이 제한을 확인해 주세요.",
       401:

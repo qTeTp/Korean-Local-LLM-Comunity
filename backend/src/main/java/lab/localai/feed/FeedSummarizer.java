@@ -3,13 +3,18 @@ package lab.localai.feed;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
+import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,8 +22,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class FeedSummarizer {
+    private static final Logger LOG = LoggerFactory.getLogger(FeedSummarizer.class);
     private static final int MAX_EXCERPT = 6000;
     private static final int MAX_SUMMARY = 3000;
+    private static final URI NVIDIA_ENDPOINT = URI.create("https://integrate.api.nvidia.com/v1/chat/completions");
+    private static final String NEMOTRON_LIGHTNING = "nvidia/nemotron-3.5-lightning-30b-a3b";
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
     private static final String INSTRUCTIONS = """
         한국어 로컬 AI 커뮤니티의 소식 편집을 돕는다.
@@ -33,17 +41,20 @@ class FeedSummarizer {
     private final URI endpoint;
     private final String model;
     private final String apiKey;
+    private final boolean nvidiaEndpoint;
 
     FeedSummarizer(ObjectMapper mapper, @Value("${feed.summary.api-url}") String address,
-                   @Value("${feed.summary.model}") String model, @Value("${feed.summary.api-key}") String apiKey) {
+                   @Value("${feed.summary.model}") String model, @Value("${feed.summary.api-key}") String apiKey,
+                   @Value("${feed.summary.nvidia-api-key}") String nvidiaApiKey) {
         this.mapper = mapper;
         this.endpoint = summaryEndpoint(address);
         this.model = model.strip();
-        this.apiKey = apiKey.strip();
+        this.nvidiaEndpoint = NVIDIA_ENDPOINT.equals(endpoint);
+        this.apiKey = nvidiaEndpoint && apiKey.isBlank() ? nvidiaApiKey.strip() : apiKey.strip();
     }
 
     boolean enabled() {
-        return endpoint != null && !model.isBlank();
+        return endpoint != null && !model.isBlank() && (!nvidiaEndpoint || !apiKey.isBlank());
     }
 
     String summarize(String excerpt) {
@@ -53,26 +64,40 @@ class FeedSummarizer {
         }
 
         try {
-            byte[] request = mapper.writeValueAsBytes(Map.of(
-                "model", model,
-                "max_tokens", 600,
-                "stream", false,
-                "messages", List.of(
-                    Map.of("role", "system", "content", INSTRUCTIONS),
-                    Map.of("role", "user", "content", excerpt.strip())
-                )
-            ));
+            byte[] request = mapper.writeValueAsBytes(summaryRequest(excerpt));
             JsonNode result = mapper.readTree(requestSummary(request));
             JsonNode choice = result == null ? null : result.path("choices").path(0);
-            if (choice == null || !"stop".equals(choice.path("finish_reason").asText())) throw new IOException();
+            if (choice == null || choice.isMissingNode()) throw upstreamFailure("summary_response", 200);
+            String finishReason = choice.path("finish_reason").asText();
+            if ("length".equals(finishReason)) throw upstreamFailure("summary_truncated", 200);
             String summary = choice.path("message").path("content").textValue();
-            if (summary == null || summary.isBlank() || summary.length() > MAX_SUMMARY || summary.indexOf(0) >= 0) {
-                throw new IOException();
+            if (summary == null || summary.isBlank()) throw upstreamFailure("summary_empty", 200);
+            if (!"stop".equals(finishReason) || summary.length() > MAX_SUMMARY || summary.indexOf(0) >= 0) {
+                throw upstreamFailure("summary_response", 200);
             }
             return summary.strip();
+        } catch (SocketTimeoutException failure) {
+            throw upstreamFailure("summary_timeout", 0);
+        } catch (JsonProcessingException failure) {
+            throw upstreamFailure("summary_response", 200);
         } catch (IOException | IllegalArgumentException failure) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Summary model unavailable or returned an invalid result");
+            throw upstreamFailure("summary_connection", 0);
         }
+    }
+
+    private Map<String, Object> summaryRequest(String excerpt) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("model", model);
+        request.put("max_tokens", 600);
+        request.put("stream", false);
+        request.put("messages", List.of(
+            Map.of("role", "system", "content", INSTRUCTIONS),
+            Map.of("role", "user", "content", excerpt.strip())
+        ));
+        if (nvidiaEndpoint && NEMOTRON_LIGHTNING.equals(model)) {
+            request.put("chat_template_kwargs", Map.of("enable_thinking", false));
+        }
+        return request;
     }
 
     private byte[] requestSummary(byte[] body) throws IOException {
@@ -93,11 +118,26 @@ class FeedSummarizer {
             }
             int status = http.getResponseCode();
             if (status == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Summary model rate limit");
-            if (status != 200) throw new IOException();
+            if (status != 200) {
+                String code = switch (status) {
+                    case 401, 403 -> "summary_auth";
+                    case 404 -> "summary_model";
+                    case 400, 422 -> "summary_request";
+                    default -> "summary_provider";
+                };
+                throw upstreamFailure(code, status);
+            }
             return FeedSourceClient.readResponse(http);
         } finally {
             http.disconnect();
         }
+    }
+
+    private static ResponseStatusException upstreamFailure(String code, int upstreamStatus) {
+        LOG.warn("Summary request failed: code={}, upstreamStatus={}", code, upstreamStatus == 0 ? "none" : upstreamStatus);
+        var error = new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Summary model unavailable or returned an invalid result");
+        error.getBody().setProperty("code", code);
+        return error;
     }
 
     private static URI summaryEndpoint(String address) {

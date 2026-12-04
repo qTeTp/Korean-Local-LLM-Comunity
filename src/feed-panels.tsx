@@ -161,11 +161,14 @@ function DraftForm({
   saveError?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [sourceUrl, setSourceUrl] = useState(draft?.sourceUrl ?? "");
   const [summary, setSummary] = useState(draft?.summary ?? "");
   const [excerpt, setExcerpt] = useState("");
+  const [resolvedSource, setResolvedSource] = useState("");
   const [suggestion, setSuggestion] = useState("");
-  const [generating, setGenerating] = useState(false);
+  const [operation, setOperation] = useState<"fetching" | "generating">();
   const [summaryError, setSummaryError] = useState("");
+  const working = operation !== undefined;
 
   useEffect(() => {
     const element = dialog.current;
@@ -178,30 +181,56 @@ function DraftForm({
     };
   }, []);
 
-  async function generateSummary() {
-    if (generating || busy || !excerpt.trim()) return;
-    setGenerating(true);
+  async function runSummaryAssist(action: "fetch" | "summarize") {
+    if (working || busy) return;
+    const fetchSource = action === "fetch" || !excerpt.trim();
+    if (fetchSource && !sourceUrl.trim()) return;
     setSummaryError("");
     setSuggestion("");
     try {
-      const response = await change(adminPath + "/summary", "POST", { excerpt }, {
+      let input = excerpt;
+      if (fetchSource) {
+        setOperation("fetching");
+        const response = await change(adminPath + "/excerpt", "POST", { sourceUrl }, {
+          400: "공개 HTTPS 원문 주소를 입력해 주세요.",
+          422: "원문에서 읽을 수 있는 본문을 찾지 못했습니다. 발췌를 직접 붙여넣어 주세요.",
+          502: "원문을 가져오지 못했습니다. 발췌를 직접 붙여넣어 주세요.",
+        });
+        const result: { excerpt: string; sourceUrl: string } = await response.json();
+        input = result.excerpt;
+        setExcerpt(input);
+        setResolvedSource(result.sourceUrl);
+      }
+      if (action === "fetch") return;
+      setOperation("generating");
+      const response = await change(adminPath + "/summary", "POST", { excerpt: input }, {
         400: "원문 발췌를 6,000자 이내로 입력해 주세요.",
         429: "요약 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
         502: "요약을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         503: "요약 모델 설정을 확인해 주세요.",
+      }, {
+        summary_auth: "요약 서비스가 인증을 거부했습니다. Render의 API 키와 모델 사용 권한을 확인해 주세요.",
+        summary_model: "요약 서비스에서 지정한 모델 또는 주소를 찾지 못했습니다.",
+        summary_request: "요약 서비스가 요청 형식을 거부했습니다. 모델 ID와 사용 가능한 요청 옵션을 확인해 주세요.",
+        summary_empty: "모델이 빈 요약을 반환했습니다. 추론 모드 설정을 확인해 주세요.",
+        summary_truncated: "모델이 요약을 끝내기 전에 응답이 잘렸습니다. 더 짧은 발췌로 다시 시도해 주세요.",
+        summary_response: "모델의 응답 형식이 예상과 다릅니다.",
+        summary_timeout: "요약 모델의 응답 시간이 초과되었습니다.",
+        summary_connection: "요약 모델에 연결하지 못했습니다. API 주소와 서버의 네트워크 설정을 확인해 주세요.",
+        summary_provider: "요약 서비스에서 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
       });
       const result: { summary: string } = await response.json();
       setSuggestion(result.summary);
     } catch (error) {
       setSummaryError(errorMessage(error));
     } finally {
-      setGenerating(false);
+      setOperation(undefined);
     }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || generating) return;
+    if (busy || working) return;
     const data = new FormData(event.currentTarget);
     await onSave({ ...Object.fromEntries(data), revision: draft?.revision });
   }
@@ -213,13 +242,13 @@ function DraftForm({
       aria-labelledby="admin-editor-heading"
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy && !generating) cancel();
+        if (!busy && !working) cancel();
       }}
     >
       <form onSubmit={submit}>
         <div className="admin-editor-heading">
           <h2 id="admin-editor-heading">{draft ? "초안 수정" : "새 소식 작성"}</h2>
-          <button type="button" className="admin-icon-button" aria-label="편집 닫기" disabled={busy || generating} onClick={cancel}>
+          <button type="button" className="admin-icon-button" aria-label="편집 닫기" disabled={busy || working} onClick={cancel}>
             <X size={21} aria-hidden />
           </button>
         </div>
@@ -260,7 +289,15 @@ function DraftForm({
                 type="url"
                 maxLength={1500}
                 required
-                defaultValue={draft?.sourceUrl}
+                value={sourceUrl}
+                readOnly={working}
+                onChange={(event) => {
+                  setSourceUrl(event.target.value);
+                  if (resolvedSource) setExcerpt("");
+                  setResolvedSource("");
+                  setSuggestion("");
+                  setSummaryError("");
+                }}
               />
             </label>
             <label className="field">
@@ -276,54 +313,67 @@ function DraftForm({
           </div>
           <details className="admin-summary-assist">
             <summary>한국어 요약 보조</summary>
-            {summaryEnabled ? (
-              <>
-                <label className="field">
-                  원문 발췌
-                  <textarea
-                    maxLength={6000}
-                    value={excerpt}
-                    readOnly={generating}
-                    aria-describedby="feed-excerpt-note"
-                    onChange={(event) => {
-                      setExcerpt(event.target.value);
-                      setSuggestion("");
-                      setSummaryError("");
-                    }}
-                  />
-                </label>
-                <p id="feed-excerpt-note" className="form-note">
-                  공개된 원문에서 최대 6,000자를 붙여넣으세요. 생성할 때 발췌가 설정된 모델 서버로 전송됩니다.
-                </p>
+            <label className="field">
+              원문 발췌
+              <textarea
+                maxLength={6000}
+                value={excerpt}
+                readOnly={working}
+                aria-describedby="feed-excerpt-note"
+                onChange={(event) => {
+                  setExcerpt(event.target.value);
+                  setSuggestion("");
+                  setSummaryError("");
+                }}
+              />
+            </label>
+            <p id="feed-excerpt-note" className="form-note">
+              공개 원문에서 최대 6,000자를 가져오거나 직접 붙여넣을 수 있습니다. 요약 생성 시 발췌가 모델 서버로 전송됩니다.
+            </p>
+            {resolvedSource && (
+              <a className="admin-link" href={resolvedSource} target="_blank" rel="noopener noreferrer">
+                가져온 원문 보기 <ArrowUpRight size={14} aria-hidden />
+              </a>
+            )}
+            <div className="admin-summary-actions">
+              <button
+                className="outline"
+                type="button"
+                disabled={busy || working || !sourceUrl.trim()}
+                onClick={() => void runSummaryAssist("fetch")}
+              >
+                원문 가져오기
+              </button>
+              {summaryEnabled && (
                 <button
-                  className="outline"
+                  className="primary"
                   type="button"
-                  disabled={busy || generating || !excerpt.trim()}
-                  onClick={() => void generateSummary()}
+                  disabled={busy || working || !sourceUrl.trim() && !excerpt.trim()}
+                  onClick={() => void runSummaryAssist("summarize")}
                 >
                   한국어 요약 생성
                 </button>
-                {generating && <p role="status">요약을 생성하는 중입니다.</p>}
-                {summaryError && <p role="alert">{summaryError}</p>}
-                {suggestion && (
-                  <>
-                    <p className="dialog-body" role="status">{suggestion}</p>
-                    <button
-                      className="outline"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setSummary(suggestion);
-                        setSuggestion("");
-                      }}
-                    >
-                      편집 요약에 적용
-                    </button>
-                  </>
-                )}
+              )}
+            </div>
+            {!summaryEnabled && <p>요약 모델이 설정되면 한국어 요약을 생성할 수 있습니다.</p>}
+            {operation === "fetching" && <p role="status">원문을 가져오는 중입니다.</p>}
+            {operation === "generating" && <p role="status">요약을 생성하는 중입니다.</p>}
+            {summaryError && <p role="alert">{summaryError}</p>}
+            {suggestion && (
+              <>
+                <p className="dialog-body" role="status">{suggestion}</p>
+                <button
+                  className="outline"
+                  type="button"
+                  disabled={busy || working}
+                  onClick={() => {
+                    setSummary(suggestion);
+                    setSuggestion("");
+                  }}
+                >
+                  편집 요약에 적용
+                </button>
               </>
-            ) : (
-              <p>요약 모델이 설정되면 사용할 수 있습니다.</p>
             )}
           </details>
           <label className="field">
@@ -341,8 +391,8 @@ function DraftForm({
           {saveError && <p className="admin-message" data-error="true" role="alert">{saveError}</p>}
         </div>
         <div className="admin-editor-actions">
-          <button className="outline" type="button" disabled={busy || generating} onClick={cancel}>취소</button>
-          <button className="primary" disabled={busy || generating}>{busy ? "저장 중…" : "초안 저장"}</button>
+          <button className="outline" type="button" disabled={busy || working} onClick={cancel}>취소</button>
+          <button className="primary" disabled={busy || working}>{busy ? "저장 중…" : "초안 저장"}</button>
         </div>
       </form>
     </dialog>
