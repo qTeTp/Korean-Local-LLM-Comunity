@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -130,7 +131,20 @@ class LabController {
     }
 
     @GetMapping("/experiments")
-    List<Experiment> experiments() {
+    List<Experiment> experiments(@RequestParam(required = false) UUID comparableTo) {
+        if (comparableTo != null) {
+            return database.sql(EXPERIMENTS + """
+                JOIN lab_experiments baseline ON baseline.id = :baseline AND baseline.id <> x.id
+                JOIN lab_environments baseline_env ON baseline_env.id = baseline.environment_id
+                WHERE x.model_id = baseline.model_id AND x.model_revision = baseline.model_revision
+                    AND x.quantization = baseline.quantization AND x.context_tokens = baseline.context_tokens
+                    AND ROW(e.gpu_id, e.os, e.runtime, e.runtime_version,
+                        e.cpu, e.ram_gib, e.connection, e.driver_version) IS NOT DISTINCT FROM
+                    ROW(baseline_env.gpu_id, baseline_env.os, baseline_env.runtime, baseline_env.runtime_version,
+                        baseline_env.cpu, baseline_env.ram_gib, baseline_env.connection, baseline_env.driver_version)
+                ORDER BY x.measured_on DESC, x.id DESC LIMIT 20
+                """).param("baseline", comparableTo).query(Experiment.class).list();
+        }
         return database.sql(EXPERIMENTS + " ORDER BY x.created_at DESC, x.id DESC")
             .query(Experiment.class).list();
     }

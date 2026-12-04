@@ -80,3 +80,27 @@ Neon의 직접 연결 호스트와 DB 이름을 사용하고 아래 값을 Rende
 | `SPRING_DATASOURCE_PASSWORD` | 해당 Neon 역할의 비밀번호 |
 
 Neon 비밀번호는 Render에서 직접 입력한다. 처음에는 새 Neon DB를 사용한다. 배포 후 공개 URL에서 `/healthz`와 `/api/feed`, 로그인, 상세 주소 직접 이동을 확인한다. Render 무료 인스턴스와 Neon의 실제 응답 시간 및 메모리 사용은 서비스 생성 후 확인한다.
+
+## FEED·LAB 후속 릴리스
+
+Render가 `main`을 자동 배포하면 이번 릴리스가 기존 V4 데이터베이스에 Flyway V7 수집 이력을 추가한다. V4에서 발행한 기사와 계정은 그대로 사용한다. 격리 DB에서 V4 → V7 전환과 이전 앱의 V7 DB 재기동을 확인했다. V5·V6 소셜 로그인 마이그레이션은 보류되어 있으므로 해당 기능을 배포할 때는 V7이 적용된 DB를 기준으로 마이그레이션 순서를 다시 검증한다.
+
+배포 완료 후 `/healthz`, `/api/feed`, `/lab/benchmark`를 확인하고 관리자 화면에서 Hugging Face 블로그·모델과 Hacker News를 각각 가져온다. 수집 결과는 초안과 최근 수집 이력에서 확인한다. 실제 요약 호출은 모델 서버를 설정한 뒤 공개 발췌로 검증한다.
+
+## 소식 정기 수집
+
+정기 수집은 기본 비활성화 상태다. 상시 실행되는 서버에서 `FEED_AUTO_IMPORT_ENABLED=true`로 활성화한다. 기본 시간은 매일 오전 9시(한국 시간)이며, 필요하면 `FEED_AUTO_IMPORT_CRON`에 Spring의 6자리 cron 표현식을 설정한다. 분 이상의 간격으로 예약한다.
+
+Render Free 웹 서비스가 유휴 상태로 중지되어 있으면 앱 내부 일정도 실행되지 않는다. 정시에 수집해야 하는 운영 환경은 상시 실행되는 인스턴스가 필요하다. 관리자는 `/admin/feed`에서 수동 수집을 실행하고 최근 30건의 수집 결과를 확인할 수 있다. 정기 수집으로 들어온 항목도 편집 후 승인해야 공개된다.
+
+## 소식 요약 모델
+
+관리자 요약 보조는 기본 비활성화 상태다. 애플리케이션 서버의 환경변수로 OpenAI 호환 Chat Completions 엔드포인트와 모델을 지정한다.
+
+| 변수 | 설정 |
+| --- | --- |
+| `FEED_SUMMARY_API_URL` | 전체 Chat Completions 주소. 같은 장치에서 실행하는 Ollama는 `http://127.0.0.1:11434/v1/chat/completions` |
+| `FEED_SUMMARY_MODEL` | 모델 서버가 제공하는 모델 ID. Ollama는 내려받은 모델의 태그까지 입력 |
+| `FEED_SUMMARY_API_KEY` | 모델 서버가 요구할 때만 등록하는 인증 키 |
+
+Render에서는 Render 서버에서 접속 가능한 HTTPS 모델 서버 주소를 사용한다. 원문 발췌 텍스트는 이 모델 서버로 전송되며, 응답의 요약은 관리자가 채택하고 저장할 때만 기사 데이터에 포함된다. 모델 서버는 스트리밍 없이 `max_tokens`를 받는 Chat Completions 호출을 지원해야 한다. [Ollama 호환 API](https://docs.ollama.com/api/openai-compatibility) · [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create)

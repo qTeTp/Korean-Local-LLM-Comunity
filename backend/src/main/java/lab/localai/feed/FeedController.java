@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
@@ -23,11 +24,13 @@ class FeedController {
     private static final Set<String> CATEGORIES = Set.of("MODEL", "RUNTIME", "HARDWARE", "DEVELOPMENT");
 
     private final JdbcClient database;
-    private final FeedCollector collector;
+    private final FeedImporter importer;
+    private final FeedSummarizer summarizer;
 
-    FeedController(JdbcClient database, FeedCollector collector) {
+    FeedController(JdbcClient database, FeedImporter importer, FeedSummarizer summarizer) {
         this.database = database;
-        this.collector = collector;
+        this.importer = importer;
+        this.summarizer = summarizer;
     }
 
     @GetMapping("/api/feed")
@@ -57,7 +60,9 @@ class FeedController {
     @PostMapping("/api/admin/feed")
     ResponseEntity<Created> create(@RequestBody DraftInput input) {
         UUID id = UUID.randomUUID();
-        if (insert(id, normalize(input)) == 0) throw conflict();
+        DraftInput draft = normalize(input);
+        var item = new FeedCollector.Item(draft.title(), draft.category(), draft.sourceName(), draft.sourceUrl(), draft.sourceDate());
+        if (importer.insert(id, item, draft.summary()) == 0) throw conflict();
         return ResponseEntity.status(HttpStatus.CREATED).body(new Created(id));
     }
 
@@ -101,25 +106,25 @@ class FeedController {
         if (changed == 0) throw conflict();
     }
 
-    @PostMapping("/api/admin/feed/import/{source}")
-    ImportResult importItems(@PathVariable String source) {
-        List<FeedCollector.Item> items = collector.fetch(source);
-        int added = 0;
-        for (var item : items) {
-            added += insert(UUID.randomUUID(), new DraftInput(item.title(), "", item.category(),
-                item.sourceName(), canonicalUrl(item.sourceUrl()), item.sourceDate(), null));
-        }
-        return new ImportResult(added, items.size() - added);
+    @GetMapping("/api/admin/feed/import-runs")
+    List<FeedImporter.Run> importRuns() {
+        return importer.recentRuns();
     }
 
-    private int insert(UUID id, DraftInput draft) {
-        return database.sql("""
-            INSERT INTO feed_articles (id, title, summary, category, source_name, source_url, source_date)
-            VALUES (:id, :title, :summary, :category, :source, :url, :date)
-            ON CONFLICT (source_url) DO NOTHING
-            """).param("id", id).param("title", draft.title()).param("summary", draft.summary())
-            .param("category", draft.category()).param("source", draft.sourceName())
-            .param("url", draft.sourceUrl()).param("date", draft.sourceDate()).update();
+    @PostMapping("/api/admin/feed/import/{source}")
+    FeedImporter.ImportResult importItems(@PathVariable String source) {
+        return importer.run(source, null);
+    }
+
+    @GetMapping("/api/admin/feed/summary-config")
+    SummaryConfig summaryConfig() {
+        return new SummaryConfig(summarizer.enabled());
+    }
+
+    @PostMapping("/api/admin/feed/summary")
+    ResponseEntity<Summary> summarize(@RequestBody SummaryInput input) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(new Summary(summarizer.summarize(input.excerpt())));
     }
 
     private static DraftInput normalize(DraftInput input) {
@@ -174,5 +179,7 @@ class FeedController {
                       LocalDate sourceDate, Integer revision) {}
     record Revision(Integer revision) {}
     record Created(UUID id) {}
-    record ImportResult(int added, int skipped) {}
+    record SummaryConfig(boolean enabled) {}
+    record SummaryInput(String excerpt) {}
+    record Summary(String summary) {}
 }

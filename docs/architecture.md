@@ -2,7 +2,7 @@
 
 ## 현재 구현
 
-Vite는 React/TypeScript SPA를 `dist/`에 빌드한다. `src/main.tsx`는 앱 진입점, 화면, React Router URL 및 검색 파라미터를 담당한다. `src/sample-data.ts`는 게시글·실험·소식의 타입과 예시 데이터를 제공한다. 샘플 모드에서 검색은 배열을 필터링하고 글은 React 상태에 보관한다. API 모드를 켜면 Vite의 같은 출처 프록시를 통해 Spring Boot가 PostgreSQL에서 게시글을 읽고 쓴다. LAB API는 회원별 장치·실행 환경과 공개 제보를 PostgreSQL에 저장한다. FEED는 관리자 편집·발행 정책과 두 공식 릴리스 피드의 수동 가져오기를 제공한다. 첨부·추론은 후속 범위다.
+Vite는 React/TypeScript SPA를 `dist/`에 빌드한다. `src/main.tsx`는 앱 진입점, 화면, React Router URL 및 검색 파라미터를 담당한다. `src/sample-data.ts`는 게시글·실험·소식의 타입과 예시 데이터를 제공한다. 샘플 모드에서 검색은 배열을 필터링하고 글은 React 상태에 보관한다. API 모드를 켜면 Vite의 같은 출처 프록시를 통해 Spring Boot가 PostgreSQL에서 게시글을 읽고 쓴다. LAB API는 회원별 장치·실행 환경과 공개 제보를 PostgreSQL에 저장한다. FEED는 관리자 편집·발행과 GitHub Releases·Hugging Face·Hacker News 수집을 제공한다. 첨부·추론은 후속 범위다.
 
 ### 게시글 API
 
@@ -33,13 +33,18 @@ Vite는 React/TypeScript SPA를 `dist/`에 빌드한다. `src/main.tsx`는 앱 �
 | `PUT /api/lab/devices/{id}`, `DELETE /api/lab/devices/{id}` | 소유 장치 수정·목록 제거 |
 | `GET /api/lab/environments`, `POST /api/lab/environments` | 회원별 실행 환경 조회·등록. 등록 시 GPU·CPU·RAM·연결 방식 복사 |
 | `GET /api/lab/experiments`, `GET /api/lab/experiments/{id}` | 동의 후 발행된 제보 목록·상세 공개 조회 |
+| `GET /api/lab/experiments?comparableTo={id}` | GPU·모델 리비전·양자화·실행 환경·컨텍스트 값이 일치하는 다른 공개 제보 최대 20건 |
 | `POST /api/lab/experiments` | 로그인한 회원이 자신의 활성 장치 환경에서 성공 또는 실패를 기록. 명시적 공개 동의 필요 |
 
 공개 제보에는 장치 이름, 장치 식별자, 계정명을 포함하지 않는다. 모델 변형, 환경, 실행 결과, 측정 지표와 제보자가 입력한 공개 메모는 포함된다. 현재는 모두 `SELF_REPORTED`이며, 포괄적 호환성 추정과 재현 검증은 후속 범위다. 검색은 브라우저에서 공개 결과에 키워드와 GPU·모델·OS·런타임·성공 여부 필터를 적용한다.
 
+브라우저 전용 `/lab/benchmark`는 WebGPU 실측을 제공한다. WebLLM 엔진과 모델은 실행 요청 후 전용 Worker에서 로드한다. [측정 프로토콜](webgpu-benchmark.md#현재-구현)
+
 ### FEED API
 
-`GET /api/feed`는 최신 발행 소식 최대 100개를, `GET /api/feed/{id}`는 공개 상세를 조회한다. 관리자 API는 `/api/admin/feed`의 목록·작성, `/{id}` 수정, `/{id}/publish`·`/{id}/archive` 전환, `/import/{source}` 수집으로 구성된다. 수정과 전환은 리비전이 일치해야 한다. [수집 범위](news-curation.md#현재-구현)
+`GET /api/feed`는 최신 발행 소식 최대 100개를, `GET /api/feed/{id}`는 공개 상세를 조회한다. 관리자 API는 `/api/admin/feed`의 목록·작성, `/{id}` 수정, `/{id}/publish`·`/{id}/archive` 전환, `/import/{source}` 수집, `/import-runs` 최근 실행 이력으로 구성된다. 수정과 전환은 리비전이 일치해야 한다. 수동·정기 수집은 같은 초안 저장 경로를 사용한다. [수집 범위](news-curation.md#현재-구현)
+
+관리자 전용 `GET /api/admin/feed/summary-config`는 요약 사용 가능 여부를 제공하고, `POST /api/admin/feed/summary`는 발췌로 만든 제안문을 반환한다. DB 변경은 기존 작성·수정 경로에서 처리한다.
 
 ## 목표 구조 초안
 

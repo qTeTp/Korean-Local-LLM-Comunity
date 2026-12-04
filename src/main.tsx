@@ -55,6 +55,8 @@ import {
 } from "./lab-panels";
 import type { Experiment } from "./lab-api";
 import { FeedAdmin, FeedDetail, PublishedFeed } from "./feed-panels";
+import { benchmarkPath } from "./webgpu-benchmark";
+import { WebGpuBenchmarkPanel } from "./webgpu-benchmark-panel";
 import "./style.css";
 
 const paths = {
@@ -122,7 +124,9 @@ function App() {
       : paths.community;
   const pathname = location.pathname.replace(/\/+$/, "") || "/";
   const page =
-    postsApiEnabled && pathname === "/admin/feed"
+    pathname === benchmarkPath
+      ? "benchmark"
+      : postsApiEnabled && pathname === "/admin/feed"
       ? "feed-admin"
       : postsApiEnabled && articleId
         ? "feed-detail"
@@ -364,7 +368,7 @@ function App() {
               커뮤니티
             </button>
             <button
-              className={page === "lab" ? "active" : ""}
+              className={page === "lab" || page === "benchmark" ? "active" : ""}
               onClick={() => go("lab")}
             >
               LAB
@@ -658,19 +662,24 @@ function App() {
                 <Plus size={18} /> 실험 기록하기
               </button>
             </div>
-            {postsApiEnabled && (
-              <div className="community-buttons">
-                <Link to="/lab/hardware" className="outline">
-                  GPU 카탈로그
-                </Link>
-                <Link to="/lab/models" className="outline">
-                  모델 카탈로그
-                </Link>
-                <Link to="/my/devices" className="outline">
-                  내 장치와 실행 환경
-                </Link>
-              </div>
-            )}
+            <div className="community-buttons">
+              <Link to={benchmarkPath} className="outline">
+                WebGPU 벤치마크
+              </Link>
+              {postsApiEnabled && (
+                <>
+                  <Link to="/lab/hardware" className="outline">
+                    GPU 카탈로그
+                  </Link>
+                  <Link to="/lab/models" className="outline">
+                    모델 카탈로그
+                  </Link>
+                  <Link to="/my/devices" className="outline">
+                    내 장치와 실행 환경
+                  </Link>
+                </>
+              )}
+            </div>
             <div className="lab-search">
               <label className="search-box">
                 <Search size={19} />
@@ -751,6 +760,7 @@ function App() {
             </div>
           </>
         )}
+        {page === "benchmark" && <WebGpuBenchmarkPanel />}
         {page === "catalog" && (
           <CatalogPanel
             key={pathname}

@@ -33,6 +33,7 @@ export async function change(
   path: string,
   method: "POST" | "PUT" | "DELETE",
   body?: object | URLSearchParams,
+  errorMessages?: Readonly<Record<number, string>>,
 ) {
   const { csrfToken } = await getSession();
   const headers = new Headers({ "X-CSRF-TOKEN": csrfToken });
@@ -56,7 +57,10 @@ export async function change(
       409: "이미 등록되어 있습니다.",
       502: "공식 출처에서 소식을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.",
     };
-    throw new Error(messages[response.status] ?? "요청을 처리하지 못했습니다.");
+    throw new Error(
+      errorMessages?.[response.status] ?? messages[response.status] ??
+      "요청을 처리하지 못했습니다.",
+    );
   }
   return response;
 }

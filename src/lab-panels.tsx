@@ -559,8 +559,64 @@ export function ExperimentDetail({ id }: { id: string }) {
               <p className="dialog-body">{item.notes}</p>
             </>
           )}
+          <ExperimentComparisons item={item} />
         </>
       )}
     </article>
+  );
+}
+
+function ExperimentComparisons({ item }: { item: Experiment }) {
+  const [open, setOpen] = useState(false);
+  const resource = open && item.contextTokens !== null
+    ? "experiments?" + new URLSearchParams({ comparableTo: item.id })
+    : undefined;
+  const results = useLabData<Experiment[]>(resource);
+  return (
+    <details className="lab-comparisons" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>같은 기록 조건의 결과 비교</summary>
+      {item.contextTokens === null ? (
+        <p>이 사례에 컨텍스트 토큰 수가 없어 같은 조건의 결과를 찾을 수 없습니다.</p>
+      ) : (
+        <>
+          <p>GPU, 모델 변형, 실행 환경, 컨텍스트 기록이 일치하는 사용자 제보입니다. 미입력 항목과 프롬프트는 각 사례에서 확인해 주세요.</p>
+          {open && !results && <p role="status">비교할 사례를 불러오는 중입니다.</p>}
+          {results?.error && <p role="alert">{results.error}</p>}
+          {results?.data?.length === 0 && <p>같은 기록 조건의 다른 사례가 없습니다.</p>}
+          {!!results?.data?.length && (
+            <div className="lab-comparison-scroll" tabIndex={0} role="region" aria-label="실행 결과 비교표">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">사례</th>
+                    <th scope="col">실행 결과</th>
+                    <th scope="col">생성 속도 (tokens/s)</th>
+                    <th scope="col">첫 토큰 (ms)</th>
+                    <th scope="col">최대 VRAM (MiB)</th>
+                    <th scope="col">실행 시간 (ms)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[item, ...results.data].map((report) => (
+                    <tr key={report.id}>
+                      <th scope="row">
+                        {report.id === item.id ? "현재 사례" : (
+                          <Link to={"/lab/experiments/" + report.id}>{report.measuredOn} 사례</Link>
+                        )}
+                      </th>
+                      <td>{report.outcome === "SUCCESS" ? "성공" : "실패"}</td>
+                      <td>{report.tokensPerSecond ?? "미측정"}</td>
+                      <td>{report.ttftMs ?? "미측정"}</td>
+                      <td>{report.peakVramMib ?? "미측정"}</td>
+                      <td>{report.elapsedMs ?? "미측정"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </details>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { change, errorMessage } from "./community-api";
 
 const categories = {
@@ -8,6 +8,25 @@ const categories = {
   HARDWARE: "하드웨어",
   DEVELOPMENT: "개발 환경",
 } as const;
+
+const statuses = {
+  DRAFT: "초안",
+  PUBLISHED: "발행됨",
+  ARCHIVED: "보관됨",
+} as const;
+
+const importSources: Record<string, string> = {
+  ollama: "Ollama · GitHub Releases",
+  "llama-cpp": "llama.cpp · GitHub Releases",
+  "hugging-face-blog": "Hugging Face · 공식 블로그",
+  "hugging-face-models": "Hugging Face · 신규 텍스트 생성 모델",
+  "hacker-news": "Hacker News · 로컬 AI 관련 이야기",
+};
+const importTimes = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: "Asia/Seoul",
+});
 
 const adminPath = "/api/admin/feed";
 const publicPath = "/api/feed";
@@ -24,8 +43,19 @@ type Article = {
 };
 
 type Draft = Article & {
-  status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  status: keyof typeof statuses;
   revision: number;
+};
+
+type ImportRun = {
+  id: number;
+  sourceKey: string;
+  scheduledAt: string | null;
+  startedAt: string;
+  status: "RUNNING" | "SUCCEEDED" | "FAILED";
+  added: number | null;
+  skipped: number | null;
+  failure: string | null;
 };
 
 async function readFeed<T>(path: string, signal: AbortSignal): Promise<T> {
@@ -116,22 +146,56 @@ export function FeedDetail({ id }: { id: string }) {
 function DraftForm({
   draft,
   busy,
+  summaryEnabled,
   onSave,
   cancel,
 }: {
   draft?: Draft;
   busy: boolean;
+  summaryEnabled: boolean;
   onSave: (data: object) => Promise<boolean>;
   cancel?: () => void;
 }) {
+  const [summary, setSummary] = useState(draft?.summary ?? "");
+  const [excerpt, setExcerpt] = useState("");
+  const [suggestion, setSuggestion] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [summaryError, setSummaryError] = useState("");
+
+  async function generateSummary() {
+    if (generating || busy || !excerpt.trim()) return;
+    setGenerating(true);
+    setSummaryError("");
+    setSuggestion("");
+    try {
+      const response = await change(adminPath + "/summary", "POST", { excerpt }, {
+        400: "원문 발췌를 6,000자 이내로 입력해 주세요.",
+        429: "요약 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+        502: "요약을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        503: "요약 모델 설정을 확인해 주세요.",
+      });
+      const result: { summary: string } = await response.json();
+      setSuggestion(result.summary);
+    } catch (error) {
+      setSummaryError(errorMessage(error));
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || generating) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     if (
       await onSave({ ...Object.fromEntries(data), revision: draft?.revision })
     ) {
       form.reset();
+      setSummary("");
+      setExcerpt("");
+      setSuggestion("");
+      setSummaryError("");
     }
   }
   return (
@@ -185,19 +249,72 @@ function DraftForm({
           defaultValue={draft?.sourceDate}
         />
       </label>
+      <details>
+        <summary>한국어 요약 보조</summary>
+        {summaryEnabled ? (
+          <>
+            <label className="field">
+              원문 발췌
+              <textarea
+                maxLength={6000}
+                value={excerpt}
+                readOnly={generating}
+                aria-describedby="feed-excerpt-note"
+                onChange={(event) => {
+                  setExcerpt(event.target.value);
+                  setSuggestion("");
+                  setSummaryError("");
+                }}
+              />
+            </label>
+            <p id="feed-excerpt-note" className="form-note">
+              공개된 원문에서 최대 6,000자를 붙여넣으세요. 생성할 때 발췌가 설정된 모델 서버로 전송됩니다.
+            </p>
+            <button
+              className="outline"
+              type="button"
+              disabled={busy || generating || !excerpt.trim()}
+              onClick={() => void generateSummary()}
+            >
+              한국어 요약 생성
+            </button>
+            {generating && <p role="status">요약을 생성하는 중입니다.</p>}
+            {summaryError && <p role="alert">{summaryError}</p>}
+            {suggestion && (
+              <>
+                <p className="dialog-body" role="status">{suggestion}</p>
+                <button
+                  className="outline"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setSummary(suggestion);
+                    setSuggestion("");
+                  }}
+                >
+                  편집 요약에 적용
+                </button>
+              </>
+            )}
+          </>
+        ) : (
+          <p>요약 모델이 설정되면 사용할 수 있습니다.</p>
+        )}
+      </details>
       <label className="field">
         편집 요약
         <textarea
           name="summary"
           maxLength={3000}
-          defaultValue={draft?.summary}
+          value={summary}
+          onChange={(event) => setSummary(event.target.value)}
         />
       </label>
       <p className="form-note">
-        발행하기 전에 직접 작성한 요약과 원문 출처를 확인해 주세요.
+        발행하기 전에 편집 요약과 원문 출처를 확인해 주세요.
       </p>
       <div className="community-buttons">
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || generating}>
           초안 저장
         </button>
         {cancel && (
@@ -215,13 +332,64 @@ function DraftForm({
   );
 }
 
+function ImportHistory({ revision }: { revision: number }) {
+  const history = useFeed<ImportRun[]>(adminPath + "/import-runs", revision);
+  const failureMessages: Record<string, string> = {
+    SOURCE_UNAVAILABLE: "출처 응답을 받지 못했거나 응답 형식이 올바르지 않습니다.",
+    INTERRUPTED: "완료 기록이 남기 전에 실행이 중단됐습니다.",
+  };
+  return (
+    <details>
+      <summary>최근 수집 이력</summary>
+      {history?.error && <p role="alert">{history.error}</p>}
+      {!history && <p>수집 이력을 불러오는 중입니다.</p>}
+      {history?.data?.length === 0 && <p>수집 이력이 없습니다.</p>}
+      {history?.data?.map((run) => (
+        <div key={run.id} className="community-comment">
+          <p>{importSources[run.sourceKey] ?? run.sourceKey}</p>
+          <p>
+            <time dateTime={run.startedAt}>{importTimes.format(new Date(run.startedAt))}</time>
+            {" · "}{run.scheduledAt ? "정기" : "수동"}
+            {" · "}{run.status === "RUNNING"
+              ? "수집 중"
+              : run.status === "SUCCEEDED"
+                ? `초안 ${run.added}건 추가 · 중복 ${run.skipped}건 제외`
+                : `실패 · ${failureMessages[run.failure ?? ""] ?? "수집을 완료하지 못했습니다."}`}
+          </p>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 export function FeedAdmin() {
+  const [filters, setFilters] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: true }>();
   const [source, setSource] = useState("ollama");
   const result = useFeed<Draft[]>(adminPath, revision);
+  const summaryConfig = useFeed<{ enabled: boolean }>(adminPath + "/summary-config");
+  const requestedStatus = filters.get("status") ?? "";
+  const statusFilter = Object.hasOwn(statuses, requestedStatus) ? requestedStatus : "";
+  const sourceFilter = filters.get("source") ?? "";
+  const allDrafts = result?.data ?? [];
+  const sourceNames = [...new Set(allDrafts.map((draft) => draft.sourceName))].sort(
+    (first, second) => first.localeCompare(second, "ko"),
+  );
+  const filteredDrafts = allDrafts.filter(
+    (draft) =>
+      (!statusFilter || draft.status === statusFilter) &&
+      (!sourceFilter || draft.sourceName === sourceFilter),
+  );
+
+  function updateFilter(key: "status" | "source", value: string) {
+    const next = new URLSearchParams(filters);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setFilters(next, { preventScrollReset: true });
+  }
 
   async function act(action: () => Promise<string>) {
     if (busy) return false;
@@ -258,6 +426,7 @@ export function FeedAdmin() {
         key={editing ? editing.id + ":" + editing.revision : "new"}
         draft={editing}
         busy={busy}
+        summaryEnabled={summaryConfig?.data?.enabled === true}
         cancel={editing ? () => setEditing(undefined) : undefined}
         onSave={(data) =>
           act(async () => {
@@ -271,17 +440,16 @@ export function FeedAdmin() {
           })
         }
       />
-      <h2>공식 소식 가져오기</h2>
+      <h2>소식 가져오기</h2>
       <label className="field">
         수집 출처
         <select
           value={source}
           onChange={(event) => setSource(event.target.value)}
         >
-          <option value="ollama">Ollama · GitHub Releases</option>
-          <option value="llama-cpp">llama.cpp · GitHub Releases</option>
-          <option value="hugging-face-blog">Hugging Face · 공식 블로그</option>
-          <option value="hugging-face-models">Hugging Face · 신규 텍스트 생성 모델</option>
+          {Object.entries(importSources).map(([key, label]) => (
+            <option key={key} value={key}>{label}</option>
+          ))}
         </select>
       </label>
       <button
@@ -301,11 +469,40 @@ export function FeedAdmin() {
       >
         초안으로 가져오기
       </button>
+      <ImportHistory revision={revision} />
       <h2>편집 목록</h2>
+      <div className="feed-filters">
+        <label className="field">
+          편집 상태
+          <select value={statusFilter} onChange={(event) => updateFilter("status", event.target.value)}>
+            <option value="">전체 상태</option>
+            {Object.entries(statuses).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          목록 출처
+          <select value={sourceFilter} onChange={(event) => updateFilter("source", event.target.value)}>
+            <option value="">전체 출처</option>
+            {sourceFilter && !sourceNames.includes(sourceFilter) && (
+              <option value={sourceFilter}>{sourceFilter}</option>
+            )}
+            {sourceNames.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+      </div>
       {result?.error && <p role="alert">{result.error}</p>}
       {!result && <p role="status">편집 목록을 불러오는 중입니다.</p>}
       {result?.data?.length === 0 && <p>등록된 소식이 없습니다.</p>}
-      {result?.data?.map((draft) => (
+      {allDrafts.length > 0 && (
+        <p role="status">
+          {filteredDrafts.length > 0
+            ? `소식 ${filteredDrafts.length}건`
+            : "선택한 조건에 맞는 소식이 없습니다."}
+        </p>
+      )}
+      {filteredDrafts.map((draft) => (
         <article className="community-comment" key={draft.id}>
           <h3>
             {draft.status === "PUBLISHED" ? (
@@ -315,11 +512,7 @@ export function FeedAdmin() {
             )}
           </h3>
           <p>
-            {draft.status === "DRAFT"
-              ? "초안"
-              : draft.status === "PUBLISHED"
-                ? "발행됨"
-                : "보관됨"}
+            {statuses[draft.status]}
             {" · "}
             {draft.sourceDate}
             {" · "}

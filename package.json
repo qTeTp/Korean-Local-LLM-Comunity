@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "0.2.89",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "latest",
     "react": "latest",

@@ -12,7 +12,7 @@ class RenderWebConfiguration implements WebMvcConfigurer {
     public void addViewControllers(ViewControllerRegistry registry) {
         for (String path : new String[] {
             "/", "/community", "/community/{category}", "/posts/{id}",
-            "/lab", "/lab/compatibility", "/lab/hardware", "/lab/models",
+            "/lab", "/lab/compatibility", "/lab/hardware", "/lab/models", "/lab/benchmark",
             "/lab/experiments/{id}", "/my/devices", "/feed", "/feed/{id}",
             "/admin", "/admin/feed"
         }) {
