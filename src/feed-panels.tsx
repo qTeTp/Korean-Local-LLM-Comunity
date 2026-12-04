@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
+import { Archive, ArrowDownToLine, ArrowUpRight, Check, History, Pencil, Plus, X } from "lucide-react";
+import { AdminEmpty, AdminFilters, AdminWorkspace } from "./admin-workspace";
 import { change, errorMessage } from "./community-api";
 
 const categories = {
@@ -149,18 +151,32 @@ function DraftForm({
   summaryEnabled,
   onSave,
   cancel,
+  saveError,
 }: {
   draft?: Draft;
   busy: boolean;
   summaryEnabled: boolean;
   onSave: (data: object) => Promise<boolean>;
-  cancel?: () => void;
+  cancel: () => void;
+  saveError?: string;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [summary, setSummary] = useState(draft?.summary ?? "");
   const [excerpt, setExcerpt] = useState("");
   const [suggestion, setSuggestion] = useState("");
   const [generating, setGenerating] = useState(false);
   const [summaryError, setSummaryError] = useState("");
+
+  useEffect(() => {
+    const element = dialog.current;
+    const opener = document.activeElement;
+    element?.showModal();
+    element?.querySelector("input")?.focus();
+    return () => {
+      element?.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
 
   async function generateSummary() {
     if (generating || busy || !excerpt.trim()) return;
@@ -186,186 +202,211 @@ function DraftForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || generating) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    if (
-      await onSave({ ...Object.fromEntries(data), revision: draft?.revision })
-    ) {
-      form.reset();
-      setSummary("");
-      setExcerpt("");
-      setSuggestion("");
-      setSummaryError("");
-    }
+    const data = new FormData(event.currentTarget);
+    await onSave({ ...Object.fromEntries(data), revision: draft?.revision });
   }
+
   return (
-    <form onSubmit={submit}>
-      <h2>{draft ? "초안 수정" : "새 소식 작성"}</h2>
-      <label className="field">
-        소식 제목
-        <input
-          name="title"
-          maxLength={160}
-          required
-          defaultValue={draft?.title}
-        />
-      </label>
-      <label className="field">
-        분류
-        <select name="category" defaultValue={draft?.category ?? "RUNTIME"}>
-          {Object.entries(categories).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        출처 이름
-        <input
-          name="sourceName"
-          maxLength={100}
-          required
-          defaultValue={draft?.sourceName}
-        />
-      </label>
-      <label className="field">
-        원문 주소
-        <input
-          name="sourceUrl"
-          type="url"
-          maxLength={1500}
-          required
-          defaultValue={draft?.sourceUrl}
-        />
-      </label>
-      <label className="field">
-        원문 날짜
-        <input
-          name="sourceDate"
-          type="date"
-          required
-          min="2000-01-01"
-          defaultValue={draft?.sourceDate}
-        />
-      </label>
-      <details>
-        <summary>한국어 요약 보조</summary>
-        {summaryEnabled ? (
-          <>
-            <label className="field">
-              원문 발췌
-              <textarea
-                maxLength={6000}
-                value={excerpt}
-                readOnly={generating}
-                aria-describedby="feed-excerpt-note"
-                onChange={(event) => {
-                  setExcerpt(event.target.value);
-                  setSuggestion("");
-                  setSummaryError("");
-                }}
+    <dialog
+      className="admin-editor"
+      ref={dialog}
+      aria-labelledby="admin-editor-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy && !generating) cancel();
+      }}
+    >
+      <form onSubmit={submit}>
+        <div className="admin-editor-heading">
+          <h2 id="admin-editor-heading">{draft ? "초안 수정" : "새 소식 작성"}</h2>
+          <button type="button" className="admin-icon-button" aria-label="편집 닫기" disabled={busy || generating} onClick={cancel}>
+            <X size={21} aria-hidden />
+          </button>
+        </div>
+        <div className="admin-editor-body">
+          <div className="admin-editor-fields">
+            <label className="field admin-wide">
+              소식 제목
+              <input
+                name="title"
+                maxLength={160}
+                required
+                defaultValue={draft?.title}
               />
             </label>
-            <p id="feed-excerpt-note" className="form-note">
-              공개된 원문에서 최대 6,000자를 붙여넣으세요. 생성할 때 발췌가 설정된 모델 서버로 전송됩니다.
-            </p>
-            <button
-              className="outline"
-              type="button"
-              disabled={busy || generating || !excerpt.trim()}
-              onClick={() => void generateSummary()}
-            >
-              한국어 요약 생성
-            </button>
-            {generating && <p role="status">요약을 생성하는 중입니다.</p>}
-            {summaryError && <p role="alert">{summaryError}</p>}
-            {suggestion && (
+            <label className="field">
+              분류
+              <select name="category" defaultValue={draft?.category ?? "RUNTIME"}>
+                {Object.entries(categories).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              출처 이름
+              <input
+                name="sourceName"
+                maxLength={100}
+                required
+                defaultValue={draft?.sourceName}
+              />
+            </label>
+            <label className="field admin-wide">
+              원문 주소
+              <input
+                name="sourceUrl"
+                type="url"
+                maxLength={1500}
+                required
+                defaultValue={draft?.sourceUrl}
+              />
+            </label>
+            <label className="field">
+              원문 날짜
+              <input
+                name="sourceDate"
+                type="date"
+                required
+                min="2000-01-01"
+                defaultValue={draft?.sourceDate}
+              />
+            </label>
+          </div>
+          <details className="admin-summary-assist">
+            <summary>한국어 요약 보조</summary>
+            {summaryEnabled ? (
               <>
-                <p className="dialog-body" role="status">{suggestion}</p>
+                <label className="field">
+                  원문 발췌
+                  <textarea
+                    maxLength={6000}
+                    value={excerpt}
+                    readOnly={generating}
+                    aria-describedby="feed-excerpt-note"
+                    onChange={(event) => {
+                      setExcerpt(event.target.value);
+                      setSuggestion("");
+                      setSummaryError("");
+                    }}
+                  />
+                </label>
+                <p id="feed-excerpt-note" className="form-note">
+                  공개된 원문에서 최대 6,000자를 붙여넣으세요. 생성할 때 발췌가 설정된 모델 서버로 전송됩니다.
+                </p>
                 <button
                   className="outline"
                   type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setSummary(suggestion);
-                    setSuggestion("");
-                  }}
+                  disabled={busy || generating || !excerpt.trim()}
+                  onClick={() => void generateSummary()}
                 >
-                  편집 요약에 적용
+                  한국어 요약 생성
                 </button>
+                {generating && <p role="status">요약을 생성하는 중입니다.</p>}
+                {summaryError && <p role="alert">{summaryError}</p>}
+                {suggestion && (
+                  <>
+                    <p className="dialog-body" role="status">{suggestion}</p>
+                    <button
+                      className="outline"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setSummary(suggestion);
+                        setSuggestion("");
+                      }}
+                    >
+                      편집 요약에 적용
+                    </button>
+                  </>
+                )}
               </>
+            ) : (
+              <p>요약 모델이 설정되면 사용할 수 있습니다.</p>
             )}
-          </>
-        ) : (
-          <p>요약 모델이 설정되면 사용할 수 있습니다.</p>
-        )}
-      </details>
-      <label className="field">
-        편집 요약
-        <textarea
-          name="summary"
-          maxLength={3000}
-          value={summary}
-          onChange={(event) => setSummary(event.target.value)}
-        />
-      </label>
-      <p className="form-note">
-        발행하기 전에 편집 요약과 원문 출처를 확인해 주세요.
-      </p>
-      <div className="community-buttons">
-        <button className="primary" disabled={busy || generating}>
-          초안 저장
-        </button>
-        {cancel && (
-          <button
-            className="outline"
-            type="button"
-            disabled={busy}
-            onClick={cancel}
-          >
-            수정 취소
-          </button>
-        )}
-      </div>
-    </form>
+          </details>
+          <label className="field">
+            편집 요약
+            <textarea
+              name="summary"
+              maxLength={3000}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+            />
+          </label>
+          <p className="form-note">
+            발행하기 전에 편집 요약과 원문 출처를 확인해 주세요.
+          </p>
+          {saveError && <p className="admin-message" data-error="true" role="alert">{saveError}</p>}
+        </div>
+        <div className="admin-editor-actions">
+          <button className="outline" type="button" disabled={busy || generating} onClick={cancel}>취소</button>
+          <button className="primary" disabled={busy || generating}>{busy ? "저장 중…" : "초안 저장"}</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
+const importStatus = {
+  RUNNING: { label: "수집 중", tone: "attention" },
+  SUCCEEDED: { label: "완료", tone: "success" },
+  FAILED: { label: "실패", tone: "danger" },
+} as const;
+
 function ImportHistory({ revision }: { revision: number }) {
   const history = useFeed<ImportRun[]>(adminPath + "/import-runs", revision);
+  const [expanded, setExpanded] = useState(false);
   const failureMessages: Record<string, string> = {
-    SOURCE_UNAVAILABLE: "출처 응답을 받지 못했거나 응답 형식이 올바르지 않습니다.",
+    SOURCE_UNAVAILABLE: "출처에 연결하지 못했거나 응답 형식이 다릅니다.",
     INTERRUPTED: "완료 기록이 남기 전에 실행이 중단됐습니다.",
   };
+  const runs = history?.data ?? [];
+
   return (
-    <details>
-      <summary>최근 수집 이력</summary>
-      {history?.error && <p role="alert">{history.error}</p>}
-      {!history && <p>수집 이력을 불러오는 중입니다.</p>}
-      {history?.data?.length === 0 && <p>수집 이력이 없습니다.</p>}
-      {history?.data?.map((run) => (
-        <div key={run.id} className="community-comment">
-          <p>{importSources[run.sourceKey] ?? run.sourceKey}</p>
-          <p>
-            <time dateTime={run.startedAt}>{importTimes.format(new Date(run.startedAt))}</time>
-            {" · "}{run.scheduledAt ? "정기" : "수동"}
-            {" · "}{run.status === "RUNNING"
-              ? "수집 중"
-              : run.status === "SUCCEEDED"
-                ? `초안 ${run.added}건 추가 · 중복 ${run.skipped}건 제외`
-                : `실패 · ${failureMessages[run.failure ?? ""] ?? "수집을 완료하지 못했습니다."}`}
-          </p>
-        </div>
-      ))}
-    </details>
+    <section className="admin-panel" aria-labelledby="admin-history-heading">
+      <div className="admin-panel-heading">
+        <h2 id="admin-history-heading"><History size={17} aria-hidden /> 최근 수집 이력</h2>
+      </div>
+      {history?.error && <p className="admin-loading" role="alert">{history.error}</p>}
+      {!history && <p className="admin-loading" role="status">이력을 불러오는 중입니다.</p>}
+      {history?.data?.length === 0 && <p className="admin-loading">아직 수집 이력이 없습니다.</p>}
+      {runs.length > 0 && (
+        <ul className="admin-history">
+          {(expanded ? runs : runs.slice(0, 3)).map((run) => (
+            <li key={run.id}>
+              <div className="admin-history-title">
+                <strong>{importSources[run.sourceKey] ?? run.sourceKey}</strong>
+                <span className="admin-badge" data-tone={importStatus[run.status].tone}>
+                  {importStatus[run.status].label}
+                </span>
+              </div>
+              <p className="admin-meta">
+                <time dateTime={run.startedAt}>{importTimes.format(new Date(run.startedAt))}</time>
+                <span>{run.scheduledAt ? "정기" : "수동"}</span>
+              </p>
+              {run.status === "SUCCEEDED" && <p>초안 {run.added}건 추가 · 중복 {run.skipped}건</p>}
+              {run.status === "FAILED" && (
+                <p>{failureMessages[run.failure ?? ""] ?? "수집을 완료하지 못했습니다."}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {runs.length > 3 && (
+        <button className="admin-more" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "이력 접기" : `수집 이력 ${runs.length}건 모두 보기`}
+        </button>
+      )}
+    </section>
   );
 }
 
 export function FeedAdmin() {
   const [filters, setFilters] = useSearchParams();
   const [revision, setRevision] = useState(0);
-  const [editing, setEditing] = useState<Draft>();
+  const [editor, setEditor] = useState<Draft | "new">();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: true }>();
   const [source, setSource] = useState("ollama");
@@ -374,6 +415,7 @@ export function FeedAdmin() {
   const requestedStatus = filters.get("status") ?? "";
   const statusFilter = Object.hasOwn(statuses, requestedStatus) ? requestedStatus : "";
   const sourceFilter = filters.get("source") ?? "";
+  const editing = editor === "new" ? undefined : editor;
   const allDrafts = result?.data ?? [];
   const sourceNames = [...new Set(allDrafts.map((draft) => draft.sourceName))].sort(
     (first, second) => first.localeCompare(second, "ko"),
@@ -385,9 +427,16 @@ export function FeedAdmin() {
   );
 
   function updateFilter(key: "status" | "source", value: string) {
-    const next = new URLSearchParams(filters);
+    const next = new URLSearchParams(window.location.search);
     if (value) next.set(key, value);
     else next.delete(key);
+    setFilters(next, { preventScrollReset: true });
+  }
+
+  function resetFilters() {
+    const next = new URLSearchParams(window.location.search);
+    next.delete("status");
+    next.delete("source");
     setFilters(next, { preventScrollReset: true });
   }
 
@@ -415,171 +464,183 @@ export function FeedAdmin() {
     }
   }
 
+  const statusOptions = [
+    { value: "", label: "전체", count: allDrafts.length },
+    ...Object.entries(statuses).map(([value, label]) => ({
+      value,
+      label,
+      count: allDrafts.filter((draft) => draft.status === value).length,
+    })),
+  ];
+
+  function openEditor(draft: Draft | "new") {
+    setFeedback(undefined);
+    setEditor(draft);
+  }
+
+  function closeEditor() {
+    setEditor(undefined);
+    setFeedback(undefined);
+  }
+
   return (
-    <section className="panel post-detail">
-      <Link to="/admin">← 신고 관리</Link>
-      <h1>소식 편집</h1>
-      {feedback && (
-        <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>
-      )}
-      <DraftForm
-        key={editing ? editing.id + ":" + editing.revision : "new"}
-        draft={editing}
-        busy={busy}
-        summaryEnabled={summaryConfig?.data?.enabled === true}
-        cancel={editing ? () => setEditing(undefined) : undefined}
-        onSave={(data) =>
-          act(async () => {
-            await change(
-              editing ? adminPath + "/" + editing.id : adminPath,
-              editing ? "PUT" : "POST",
-              data,
-            );
-            setEditing(undefined);
-            return "초안을 저장했습니다.";
-          })
-        }
-      />
-      <h2>소식 가져오기</h2>
-      <label className="field">
-        수집 출처
-        <select
-          value={source}
-          onChange={(event) => setSource(event.target.value)}
-        >
-          {Object.entries(importSources).map(([key, label]) => (
-            <option key={key} value={key}>{label}</option>
-          ))}
-        </select>
-      </label>
-      <button
-        className="outline"
-        disabled={busy}
-        onClick={() =>
-          void act(async () => {
-            const response = await change(
-              adminPath + "/import/" + source,
-              "POST",
-            );
-            const counts: { added: number; skipped: number } =
-              await response.json();
-            return `초안 ${counts.added}건 추가 · 중복 ${counts.skipped}건 제외`;
-          })
-        }
-      >
-        초안으로 가져오기
-      </button>
-      <ImportHistory revision={revision} />
-      <h2>편집 목록</h2>
-      <div className="feed-filters">
-        <label className="field">
-          편집 상태
-          <select value={statusFilter} onChange={(event) => updateFilter("status", event.target.value)}>
-            <option value="">전체 상태</option>
-            {Object.entries(statuses).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          목록 출처
-          <select value={sourceFilter} onChange={(event) => updateFilter("source", event.target.value)}>
-            <option value="">전체 출처</option>
-            {sourceFilter && !sourceNames.includes(sourceFilter) && (
-              <option value={sourceFilter}>{sourceFilter}</option>
-            )}
-            {sourceNames.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-        </label>
-      </div>
-      {result?.error && <p role="alert">{result.error}</p>}
-      {!result && <p role="status">편집 목록을 불러오는 중입니다.</p>}
-      {result?.data?.length === 0 && <p>등록된 소식이 없습니다.</p>}
-      {allDrafts.length > 0 && (
-        <p role="status">
-          {filteredDrafts.length > 0
-            ? `소식 ${filteredDrafts.length}건`
-            : "선택한 조건에 맞는 소식이 없습니다."}
+    <AdminWorkspace
+      area="feed"
+      action={
+        <>
+          <a className="admin-link admin-import-jump" href="#feed-import-heading">
+            <ArrowDownToLine size={15} aria-hidden /> 수집으로 이동
+          </a>
+          <button className="primary" disabled={busy} onClick={() => openEditor("new")}>
+            <Plus size={18} aria-hidden /> 새 소식 작성
+          </button>
+        </>
+      }
+    >
+      {feedback && !editor && (
+        <p className="admin-message" data-error={feedback.error} role={feedback.error ? "alert" : "status"}>
+          {feedback.text}
         </p>
       )}
-      {filteredDrafts.map((draft) => (
-        <article className="community-comment" key={draft.id}>
-          <h3>
-            {draft.status === "PUBLISHED" ? (
-              <Link to={"/feed/" + draft.id}>{draft.title}</Link>
-            ) : (
-              draft.title
-            )}
-          </h3>
-          <p>
-            {statuses[draft.status]}
-            {" · "}
-            {draft.sourceDate}
-            {" · "}
-            <a href={draft.sourceUrl} target="_blank" rel="noopener noreferrer">
-              {draft.sourceName}
-            </a>
-          </p>
-          {draft.summary && <p>{draft.summary}</p>}
-          <div className="community-buttons">
-            {draft.status === "DRAFT" && (
-              <>
-                <button
-                  className="outline"
-                  disabled={busy}
-                  onClick={() => setEditing(draft)}
-                >
-                  초안 수정
-                </button>
-                <button
-                  className="primary"
-                  disabled={busy || !draft.summary || editing?.id === draft.id}
-                  onClick={() =>
-                    void act(async () => {
-                      await change(
-                        adminPath + "/" + draft.id + "/publish",
-                        "PUT",
-                        { revision: draft.revision },
-                      );
-                      if (editing?.id === draft.id) setEditing(undefined);
-                      return "소식을 발행했습니다.";
-                    })
-                  }
-                >
-                  승인 및 발행
-                </button>
-              </>
-            )}
-            {draft.status !== "ARCHIVED" && (
+      <div className="admin-feed-grid">
+        <section className="admin-panel" aria-labelledby="feed-list-heading">
+          <div className="admin-panel-heading">
+            <h2 id="feed-list-heading">편집 목록</h2>
+            {result?.data && <span className="admin-list-count" role="status">{filteredDrafts.length}건</span>}
+          </div>
+          <div className="admin-toolbar">
+            <AdminFilters label="편집 상태" value={statusFilter} options={statusOptions} onChange={(value) => updateFilter("status", value)} />
+            <div className="admin-source-controls">
+              <div className="field admin-source-filter">
+                <label htmlFor="admin-list-source">출처</label>
+                <select id="admin-list-source" value={sourceFilter} onChange={(event) => updateFilter("source", event.target.value)}>
+                  <option value="">전체 출처</option>
+                  {sourceFilter && !sourceNames.includes(sourceFilter) && <option value={sourceFilter}>{sourceFilter}</option>}
+                  {sourceNames.map((name) => <option key={name}>{name}</option>)}
+                </select>
+              </div>
+              {(statusFilter || sourceFilter) && (
+                <button className="admin-text-button" type="button" onClick={resetFilters}>필터 초기화</button>
+              )}
+            </div>
+          </div>
+          {result?.error && (
+            <div className="admin-message" data-error="true" role="alert">
+              {result.error}
+              <button className="outline" onClick={() => setRevision((current) => current + 1)}>목록 새로고침</button>
+            </div>
+          )}
+          {!result && <p className="admin-loading" role="status">편집 목록을 불러오는 중입니다.</p>}
+          {result?.data && filteredDrafts.length === 0 && (
+            <AdminEmpty title={allDrafts.length === 0 ? "등록된 소식이 없습니다." : "선택한 조건에 맞는 소식이 없습니다."}>
+              {allDrafts.length === 0 && (
+                <p>직접 작성하거나 수집 출처를 선택해 첫 초안을 추가하세요.</p>
+              )}
+            </AdminEmpty>
+          )}
+          {filteredDrafts.map((draft) => (
+            <article className="admin-row admin-feed-row" key={draft.id}>
+              <div className="admin-row-content">
+                <div className="admin-meta">
+                  <span className="admin-badge" data-tone={draft.status === "PUBLISHED" ? "success" : draft.status === "DRAFT" ? "attention" : "muted"}>
+                    {statuses[draft.status]}
+                  </span>
+                  <span>{categories[draft.category]}</span>
+                  <time dateTime={draft.sourceDate}>{draft.sourceDate}</time>
+                </div>
+                <h3>
+                  {draft.status === "PUBLISHED" ? <Link to={"/feed/" + draft.id}>{draft.title}</Link> : draft.title}
+                </h3>
+                {draft.summary ? (
+                  <p className="admin-feed-summary" data-compact={draft.status !== "ARCHIVED"}>{draft.summary}</p>
+                ) : draft.status === "DRAFT" && <p className="admin-row-note">요약을 작성하면 발행할 수 있습니다.</p>}
+              </div>
+              <div className="admin-feed-row-footer">
+                <a className="admin-link" href={draft.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  {draft.sourceName} <ArrowUpRight size={14} aria-hidden />
+                </a>
+                <div className="admin-row-actions">
+                  {draft.status === "DRAFT" && (
+                    <>
+                      <button className="outline" disabled={busy} onClick={() => openEditor(draft)}>
+                        <Pencil size={14} aria-hidden /> 초안 수정
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={busy || !draft.summary}
+                        onClick={() => void act(async () => {
+                          await change(adminPath + "/" + draft.id + "/publish", "PUT", { revision: draft.revision });
+                          return "소식을 발행했습니다.";
+                        })}
+                      >
+                        <Check size={16} aria-hidden /> 승인 및 발행
+                      </button>
+                    </>
+                  )}
+                  {draft.status !== "ARCHIVED" && (
+                    <button
+                      className="admin-text-button"
+                      disabled={busy}
+                      onClick={() => {
+                        const published = draft.status === "PUBLISHED";
+                        if (!window.confirm(published ? "이 소식의 공개를 중단할까요?" : "초안을 보관할까요?")) return;
+                        void act(async () => {
+                          await change(adminPath + "/" + draft.id + "/archive", "PUT", { revision: draft.revision });
+                          return "소식을 보관했습니다.";
+                        });
+                      }}
+                    >
+                      <Archive size={15} aria-hidden /> {draft.status === "PUBLISHED" ? "공개 중단" : "초안 보관"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
+        </section>
+        <aside className="admin-feed-tools" aria-label="소식 수집">
+          <section className="admin-panel" aria-labelledby="feed-import-heading">
+            <div className="admin-panel-heading">
+              <h2 id="feed-import-heading" tabIndex={-1}><ArrowDownToLine size={17} aria-hidden /> 소식 가져오기</h2>
+            </div>
+            <div className="admin-import-body">
+              <div className="field">
+                <label htmlFor="admin-import-source">수집 출처</label>
+                <select id="admin-import-source" value={source} onChange={(event) => setSource(event.target.value)}>
+                  {Object.entries(importSources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </div>
               <button
                 className="outline"
                 disabled={busy}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      draft.status === "PUBLISHED"
-                        ? "이 소식의 공개를 중단할까요?"
-                        : "초안을 보관할까요?",
-                    )
-                  )
-                    return;
-                  void act(async () => {
-                    await change(
-                      adminPath + "/" + draft.id + "/archive",
-                      "PUT",
-                      { revision: draft.revision },
-                    );
-                    if (editing?.id === draft.id) setEditing(undefined);
-                    return "소식을 보관했습니다.";
-                  });
-                }}
+                onClick={() => void act(async () => {
+                  const response = await change(adminPath + "/import/" + source, "POST");
+                  const counts: { added: number; skipped: number } = await response.json();
+                  return `초안 ${counts.added}건 추가 · 중복 ${counts.skipped}건 제외`;
+                })}
               >
-                {draft.status === "PUBLISHED" ? "공개 중단" : "초안 보관"}
+                <ArrowDownToLine size={16} aria-hidden /> 초안으로 가져오기
               </button>
-            )}
-          </div>
-        </article>
-      ))}
-    </section>
+            </div>
+          </section>
+          <ImportHistory revision={revision} />
+        </aside>
+      </div>
+      {editor && (
+        <DraftForm
+          key={editing?.id ?? "new"}
+          draft={editing}
+          busy={busy}
+          summaryEnabled={summaryConfig?.data?.enabled === true}
+          saveError={feedback?.error ? feedback.text : undefined}
+          cancel={closeEditor}
+          onSave={(data) => act(async () => {
+            await change(editing ? adminPath + "/" + editing.id : adminPath, editing ? "PUT" : "POST", data);
+            setEditor(undefined);
+            return "초안을 저장했습니다.";
+          })}
+        />
+      )}
+    </AdminWorkspace>
   );
 }

@@ -897,12 +897,7 @@ function App() {
           ))}
         {page === "admin" &&
           (session?.admin ? (
-            <>
-              <p>
-                <Link to="/admin/feed">소식 편집</Link>
-              </p>
-              <ModerationPanel />
-            </>
+            <ModerationPanel />
           ) : (
             <MissingPage message="신고 관리는 관리자만 이용할 수 있습니다." />
           ))}

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { ArrowUpRight, Check, Clock3 } from "lucide-react";
+import { AdminEmpty, AdminFilters, AdminWorkspace } from "./admin-workspace";
 import {
   authenticate,
   change,
@@ -255,62 +257,126 @@ export function PostActivity({
   );
 }
 
+const reportTime = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Seoul",
+});
+
 export function ModerationPanel() {
+  const [search, setSearch] = useSearchParams();
   const [reports, setReports] = useState<Report[]>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string>();
+  const [feedback, setFeedback] = useState<{ text: string; error?: true }>();
+  const [refresh, setRefresh] = useState(0);
+  const requested = search.get("status");
+  const filter = requested === "all" || requested === "resolved" ? requested : "pending";
+  const count = reports?.length ?? 0;
+  const pending = reports?.filter((report) => !report.resolvedAt).length ?? 0;
+  const visible = reports?.filter((report) =>
+    filter === "all" || Boolean(report.resolvedAt) === (filter === "resolved"),
+  );
+
   useEffect(() => {
     const request = new AbortController();
     getReports(request.signal)
       .then(setReports)
       .catch((failure) => {
-        if (!request.signal.aborted) setError(errorMessage(failure));
+        if (!request.signal.aborted) setFeedback({ text: errorMessage(failure), error: true });
+      })
+      .finally(() => {
+        if (!request.signal.aborted) setLoading(false);
       });
     return () => request.abort();
-  }, []);
+  }, [refresh]);
+
+  async function resolveReport(id: string) {
+    setBusy(id);
+    setFeedback(undefined);
+    try {
+      await change("/api/admin/reports/" + id + "/resolve", "PUT");
+      setReports(await getReports());
+      setFeedback({ text: "신고를 처리 완료로 표시했습니다." });
+    } catch (failure) {
+      setFeedback({ text: errorMessage(failure), error: true });
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
   return (
-    <section className="panel post-detail">
-      <h1>신고 관리</h1>
-      {error && <p role="alert">{error}</p>}
-      {reports?.length === 0 && <p>접수된 신고가 없습니다.</p>}
-      {reports?.map((report) => (
-        <article key={report.id} className="community-comment">
-          <h2>
-            {report.postId ? (
-              <Link to={"/posts/" + report.postId}>{report.postTitle}</Link>
-            ) : (
-              report.postTitle
+    <AdminWorkspace area="reports">
+      <section className="admin-panel" aria-labelledby="report-list-heading">
+        <div className="admin-panel-heading">
+          <h2 id="report-list-heading">신고 목록</h2>
+        </div>
+        <div className="admin-toolbar">
+          <AdminFilters
+            label="신고 상태"
+            value={filter}
+            options={[
+              { value: "pending", label: "처리 대기", count: pending },
+              { value: "resolved", label: "처리 완료", count: count - pending },
+              { value: "all", label: "전체", count },
+            ]}
+            onChange={(value) => {
+              const next = new URLSearchParams(search);
+              if (value === "pending") next.delete("status");
+              else next.set("status", value);
+              setSearch(next, { preventScrollReset: true });
+            }}
+          />
+        </div>
+        {feedback && (
+          <div className="admin-message" data-error={feedback.error} role={feedback.error ? "alert" : "status"}>
+            {feedback.text}
+            {feedback.error && (
+              <button className="outline" disabled={loading} onClick={() => {
+                setFeedback(undefined);
+                setLoading(true);
+                setRefresh((current) => current + 1);
+              }}>
+                목록 새로고침
+              </button>
             )}
-          </h2>
-          <p>{report.reason}</p>
-          <p className="subtle">
-            {report.reporter} · {report.resolvedAt ? "처리 완료" : "처리 대기"}
-          </p>
-          {!report.resolvedAt && (
-            <button
-              className="outline"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError("");
-                try {
-                  await change(
-                    "/api/admin/reports/" + report.id + "/resolve",
-                    "PUT",
-                  );
-                  setReports(await getReports());
-                } catch (failure) {
-                  setError(errorMessage(failure));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              처리 완료로 표시
-            </button>
-          )}
-        </article>
-      ))}
-    </section>
+          </div>
+        )}
+        {loading && <p className="admin-loading" role="status">신고 목록을 불러오는 중입니다.</p>}
+        {!loading && visible?.length === 0 && (
+          <AdminEmpty title={count === 0 ? "접수된 신고가 없습니다." : filter === "pending" ? "처리 대기 중인 신고가 없습니다." : "처리한 신고가 없습니다."} />
+        )}
+        {visible?.map((report) => (
+          <article key={report.id} className="admin-row">
+            <div className="admin-row-content">
+              <div className="admin-meta">
+                <span className="admin-badge" data-tone={report.resolvedAt ? "success" : "attention"}>
+                  {report.resolvedAt ? <Check size={13} aria-hidden /> : <Clock3 size={13} aria-hidden />}
+                  {report.resolvedAt ? "처리 완료" : "처리 대기"}
+                </span>
+                <span>신고자 {report.reporter}</span>
+                {report.resolvedAt && (
+                  <time dateTime={report.resolvedAt}>{reportTime.format(new Date(report.resolvedAt))}</time>
+                )}
+              </div>
+              <h3>{report.postTitle}</h3>
+              <p className="admin-report-reason">{report.reason}</p>
+            </div>
+            <div className="admin-row-actions">
+              {report.postId ? (
+                <Link className="admin-link" to={"/posts/" + report.postId}>
+                  게시글 보기 <ArrowUpRight size={15} aria-hidden />
+                </Link>
+              ) : <span className="admin-row-note">삭제된 게시글</span>}
+              {!report.resolvedAt && (
+                <button className="primary" disabled={Boolean(busy)} onClick={() => void resolveReport(report.id)}>
+                  <Check size={15} aria-hidden /> {busy === report.id ? "처리 중…" : "처리 완료로 표시"}
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
+      </section>
+    </AdminWorkspace>
   );
 }
