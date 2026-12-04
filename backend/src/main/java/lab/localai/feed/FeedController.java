@@ -23,9 +23,9 @@ class FeedController {
     private static final Set<String> CATEGORIES = Set.of("MODEL", "RUNTIME", "HARDWARE", "DEVELOPMENT");
 
     private final JdbcClient database;
-    private final ReleaseCollector collector;
+    private final FeedCollector collector;
 
-    FeedController(JdbcClient database, ReleaseCollector collector) {
+    FeedController(JdbcClient database, FeedCollector collector) {
         this.database = database;
         this.collector = collector;
     }
@@ -102,14 +102,14 @@ class FeedController {
     }
 
     @PostMapping("/api/admin/feed/import/{source}")
-    ImportResult importReleases(@PathVariable String source) {
-        List<ReleaseCollector.Release> releases = collector.fetch(source);
+    ImportResult importItems(@PathVariable String source) {
+        List<FeedCollector.Item> items = collector.fetch(source);
         int added = 0;
-        for (var release : releases) {
-            added += insert(UUID.randomUUID(), new DraftInput(release.title(), "", "RUNTIME",
-                release.sourceName(), canonicalUrl(release.sourceUrl()), release.sourceDate(), null));
+        for (var item : items) {
+            added += insert(UUID.randomUUID(), new DraftInput(item.title(), "", item.category(),
+                item.sourceName(), canonicalUrl(item.sourceUrl()), item.sourceDate(), null));
         }
-        return new ImportResult(added, releases.size() - added);
+        return new ImportResult(added, items.size() - added);
     }
 
     private int insert(UUID id, DraftInput draft) {

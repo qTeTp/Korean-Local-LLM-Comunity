@@ -271,15 +271,17 @@ export function FeedAdmin() {
           })
         }
       />
-      <h2>공식 릴리스 가져오기</h2>
+      <h2>공식 소식 가져오기</h2>
       <label className="field">
-        릴리스 출처
+        수집 출처
         <select
           value={source}
           onChange={(event) => setSource(event.target.value)}
         >
           <option value="ollama">Ollama · GitHub Releases</option>
           <option value="llama-cpp">llama.cpp · GitHub Releases</option>
+          <option value="hugging-face-blog">Hugging Face · 공식 블로그</option>
+          <option value="hugging-face-models">Hugging Face · 신규 텍스트 생성 모델</option>
         </select>
       </label>
       <button

@@ -10,10 +10,11 @@
 
 - API 모드의 `/admin/feed`에서 관리자가 초안을 작성·수정하고 승인과 발행을 한 번에 처리한다. 공개 중단하면 공개 목록과 상세에서 내려가며 관리 기록은 보존한다. 동시 편집은 리비전 비교로 충돌을 확인한다.
 - 수집은 관리자가 직접 요청한다. Ollama와 llama.cpp의 공식 GitHub Releases Atom 응답을 검증했다. 프로젝트명과 태그로 제목을 만들고, 원문 주소와 Atom 갱신 날짜(UTC)만 저장한다. 본문과 이미지, 작성자 정보는 가져오지 않는다. [Ollama 피드](https://github.com/ollama/ollama/releases.atom) · [llama.cpp 피드](https://github.com/ggml-org/llama.cpp/releases.atom)
+- `/admin/feed`의 **공식 소식 가져오기**에서 Hugging Face 공식 블로그와 Hub 신규 텍스트 생성 모델을 선택할 수 있다. 출처별 요청 한 번에 최대 20건을 처리한다. 블로그는 제목·원문 주소·게시일, Hub는 모델 ID·모델 페이지 주소·등록일을 저장한다. 블로그는 개발 환경, Hub는 모델로 분류한다. 두 출처 모두 별도 API 키 없이 요청한다. [공식 블로그 RSS](https://huggingface.co/blog/feed.xml) · [Hub API](https://huggingface.co/docs/hub/api)
 - 정규화된 원문 주소에 유일 제약을 건다. 동일 원문을 다시 가져오면 추가하지 않으며 기존 편집과 발행 상태를 보존한다. 수집 초안은 직접 작성한 요약이 있어야 발행할 수 있다.
 - GitHub 이용약관 C와 D를 확인했다. 공개 저장소 콘텐츠의 외부 재사용은 권리와 라이선스를 별도로 검토해야 한다. 초기 구현은 릴리스 식별 정보와 원문 링크만 복사하고 요약은 편집자가 작성한다. [GitHub 이용약관](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
 - 수집 URL은 서버의 고정 출처에서만 선택한다. 연결·읽기 시간 제한, 응답 크기 상한, 리다이렉트 제한과 외부 XML 엔티티 차단을 적용한다. 프록시 환경은 HTTP 방식 `HTTPS_PROXY`와 JVM의 환경 CA를 사용할 수 있다.
-- 정기 수집, 다른 출처, LAB 연결, AI 요약은 아래 설계의 후속 범위다.
+- 정기 수집, 추가 출처, LAB 연결, AI 요약은 아래 설계의 후속 범위다.
 
 ## 1. 개발 목적
 
