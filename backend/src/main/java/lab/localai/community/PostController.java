@@ -4,11 +4,14 @@ import java.net.URI;
 import java.security.Principal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,13 +25,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.WebUtils;
 
 @RestController
 @RequestMapping("/api/posts")
 public class PostController {
+    private static final String RECENT_VIEWS = PostController.class.getName() + ".recentViews";
+    private static final int MAX_RECENT_VIEWS = 128;
+    private static final long VIEW_INTERVAL_SECONDS = 30 * 60;
     private static final String POSTS = """
         SELECT p.id, p.category, p.title, p.body, p.created_at, u.username AS author,
-            u.display_name AS author_display_name,
+            u.display_name AS author_display_name, p.view_count,
             (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
             (SELECT count(*) FROM comments c WHERE c.post_id = p.id) AS comments
         FROM posts p LEFT JOIN users u ON u.id = p.author_id
@@ -53,6 +60,30 @@ public class PostController {
         return database.sql(POSTS + " WHERE p.id = :id")
             .param("id", id).query(this::readPost).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @PostMapping("/{id}/views")
+    ViewCount recordView(@PathVariable UUID id, HttpSession session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (!(session.getAttribute(RECENT_VIEWS) instanceof RecentViews)) {
+                session.setAttribute(RECENT_VIEWS, new RecentViews(new LinkedHashMap<>()));
+            }
+            var recorded = ((RecentViews) session.getAttribute(RECENT_VIEWS)).timestamps();
+            Instant now = Instant.now();
+            Instant boundary = now.minusSeconds(VIEW_INTERVAL_SECONDS);
+            recorded.values().removeIf(previous -> !previous.isAfter(boundary));
+            boolean duplicate = recorded.containsKey(id);
+            String sql = duplicate
+                ? "SELECT view_count FROM posts WHERE id = :id"
+                : "UPDATE posts SET view_count = view_count + 1 WHERE id = :id RETURNING view_count";
+            long views = database.sql(sql).param("id", id).query(Long.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            if (!duplicate) {
+                recorded.put(id, now);
+                if (recorded.size() > MAX_RECENT_VIEWS) recorded.pollFirstEntry();
+            }
+            return new ViewCount(views);
+        }
     }
 
     @PostMapping(consumes = "application/json")
@@ -120,11 +151,15 @@ public class PostController {
         return new Post(row.getObject("id", UUID.class), row.getString("category"),
             row.getString("title"), row.getString("body"),
             row.getObject("created_at", OffsetDateTime.class),
-            row.getString("author"), row.getString("author_display_name"), row.getLong("likes"), row.getLong("comments"));
+            row.getString("author"), row.getString("author_display_name"),
+            row.getLong("likes"), row.getLong("comments"), row.getLong("view_count"));
     }
 
     public record PostInput(String category, String title, String body) {}
 
     public record Post(UUID id, String category, String title, String body, OffsetDateTime createdAt,
-                       String author, String authorDisplayName, long likes, long comments) {}
+                       String author, String authorDisplayName, long likes, long comments, long views) {}
+
+    record ViewCount(long views) {}
+    private record RecentViews(LinkedHashMap<UUID, Instant> timestamps) {}
 }

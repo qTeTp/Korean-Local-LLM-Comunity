@@ -17,6 +17,7 @@ export type Post = {
   time: string;
   likes: number;
   comments: number;
+  views?: number;
   tags: string[];
   icon: string;
 };

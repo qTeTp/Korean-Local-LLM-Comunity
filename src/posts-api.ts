@@ -13,6 +13,7 @@ type StoredPost = {
   authorDisplayName?: string | null;
   likes: number;
   comments: number;
+  views?: number;
 };
 
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {
@@ -33,6 +34,7 @@ function toPost(post: StoredPost): Post {
     user: post.authorDisplayName ?? post.author ?? "익명",
     likes: post.likes,
     comments: post.comments,
+    views: post.views,
     tags: [],
     icon: "🙂",
   };
@@ -55,6 +57,12 @@ export async function getPost(
   if (response.status === 404 || response.status === 400) return null;
   if (!response.ok) throw new Error("게시글을 불러오지 못했습니다.");
   return toPost(await response.json());
+}
+
+export async function recordPostView(id: string): Promise<number> {
+  const response = await change(postPath(id) + "/views", "POST");
+  const { views }: { views: number } = await response.json();
+  return views;
 }
 
 export async function createPost(

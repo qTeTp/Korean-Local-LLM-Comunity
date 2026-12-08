@@ -38,6 +38,7 @@ import {
   updatePost,
   getPost,
   listPosts,
+  recordPostView,
   postsApiEnabled,
   type Category,
 } from "./posts-api";
@@ -74,6 +75,8 @@ const mainNavigation = [
   { to: paths.lab, label: "LAB", icon: Cpu },
   { to: paths.feed, label: "소식", icon: Newspaper },
 ] as const;
+
+const viewCountFormat = new Intl.NumberFormat("ko-KR");
 
 const categorySlugs = new Map(
   Object.entries(categories).map(([slug, label]) => [label, slug as Category]),
@@ -130,6 +133,7 @@ function App() {
   const remoteId = postsApiEnabled && !localPost ? id : undefined;
   const currentDetail = detail?.id === remoteId ? detail : undefined;
   const selected = localPost ?? currentDetail?.post;
+  const viewedPostId = session && currentDetail?.post ? remoteId : undefined;
   const ownsPost = Boolean(
     selected?.author && selected.author === session?.username,
   );
@@ -204,6 +208,21 @@ function App() {
       });
     return () => request.abort();
   }, [remoteId]);
+
+  useEffect(() => {
+    if (!viewedPostId) return;
+    let active = true;
+    recordPostView(viewedPostId)
+      .then((views) => {
+        if (active) {
+          setDetail((latest) => latest?.id === viewedPostId && latest.post
+            ? { ...latest, post: { ...latest.post, views } }
+            : latest);
+        }
+      })
+      .catch(() => { /* Keep the count from the last successful read. */ });
+    return () => { active = false; };
+  }, [viewedPostId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -865,6 +884,9 @@ function App() {
                 <h1>{selected.title}</h1>
                 <p className="dialog-meta">
                   {selected.icon} {selected.user} · {selected.time}
+                  {selected.views !== undefined && (
+                    <span> · 조회 {viewCountFormat.format(selected.views)}</span>
+                  )}
                 </p>
               </header>
               <p className="dialog-body">{selected.desc}</p>
@@ -1133,6 +1155,7 @@ function PostList({ posts }: { posts: Post[] }) {
             <p>{p.desc}</p>
             <div className="post-bottom">
               <span>{p.user}</span>
+              {p.views !== undefined && <span>조회 {viewCountFormat.format(p.views)}</span>}
               <span className="dot">·</span>
               {p.tags.slice(0, 2).map((t) => (
                 <span className="mini-tag" key={t}>
