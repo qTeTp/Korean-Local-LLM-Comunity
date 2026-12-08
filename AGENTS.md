@@ -10,6 +10,7 @@
 
 ## 코드와 UI
 
+- 화면을 추가하거나 변경할 때 [디자인 기준](DESIGN.md)과 실제 CSS를 함께 확인한다.
 - 현재 스택은 React, Vite, TypeScript, React Router와 CSS다. `src/main.tsx`는 앱 진입점과 화면, `src/sample-data.ts`는 샘플과 타입, `src/style.css`는 공통 스타일이다. 게시글 API는 `backend/`의 Java 21/Spring Boot, 저장소는 PostgreSQL/Flyway다.
 - 기존 컴포넌트와 타입을 재사용한다. 새 코드의 이름은 영문으로 의미를 드러내고, 사용자 문구와 개발 문서는 한국어를 기본으로 한다. 변경과 무관한 리팩터링이나 포맷 변경은 피한다.
 - 커뮤니티 중심 메인, 모바일·데스크톱 반응형, 키보드 조작, 명시적 입력 라벨과 오류·빈 상태를 유지한다. LAB의 추정·사용자 제보·검증 결과 및 샘플 표시를 보존한다.
@@ -23,6 +24,7 @@
 
 ## 완료 및 인수인계
 
+- 오류를 고칠 때 재현 조건과 실패 지점을 먼저 확인한다. 완료 판단은 변경 후 실행한 검증 결과를 기준으로 한다. [검증 절차](docs/testing.md#장애-재현과-완료-판단)
 - 변경한 기능과 검증 결과, 미검증 사항, 다음 작업을 [진행 현황](docs/progress.md)에 기록하고 [로드맵](docs/roadmap.md)의 관련 상태를 갱신한다.
 - 요구사항·구조·DB·기술 결정이 바뀌면 각각 [요구사항](docs/requirements.md), [아키텍처](docs/architecture.md), [DB 설계](docs/database-design.md), [의사결정](docs/decisions.md) 중 해당 문서만 갱신한다. 뉴스, WebGPU, 배포 변경은 [인덱스](docs/INDEX.md)의 담당 문서를 사용한다.
 - 마무리 전에 diff와 새 파일, 문서 링크, 실행한 검증 결과를 확인한다. 진행 현황에는 다음 세션에 필요한 정보만 남기고 오래된 기록이 쌓이면 별도 보관을 검토한다.

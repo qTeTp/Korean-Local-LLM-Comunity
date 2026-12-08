@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -20,6 +20,9 @@ import {
   CircleHelp,
   ThumbsUp,
   Terminal,
+  ArrowRight,
+  Gauge,
+  Newspaper,
 } from "lucide-react";
 import {
   categories,
@@ -66,6 +69,12 @@ const paths = {
   feed: "/feed",
 } as const;
 
+const mainNavigation = [
+  { to: paths.community, label: "커뮤니티", icon: MessageSquare },
+  { to: paths.lab, label: "LAB", icon: Cpu },
+  { to: paths.feed, label: "소식", icon: Newspaper },
+] as const;
+
 const categorySlugs = new Map(
   Object.entries(categories).map(([slug, label]) => [label, slug as Category]),
 );
@@ -86,6 +95,12 @@ function App() {
   const experimentId = useMatch("/lab/experiments/:id")?.params.id;
   const [search, setSearch] = useSearchParams();
   const [menu, setMenu] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const navigation = useRef<HTMLElement>(null);
+  const communitySearch = useRef<HTMLInputElement>(null);
+  const labSearch = useRef<HTMLInputElement>(null);
+  const focusSearchOnArrival = useRef(false);
+  const dialog = useRef<HTMLDivElement>(null);
   const [modal, setModal] = useState<
     "" | "login" | "signup" | "write" | "experiment"
   >("");
@@ -194,6 +209,31 @@ function App() {
     setMenu(false);
     setModal("");
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (page === "community" && focusSearchOnArrival.current) {
+      focusSearchOnArrival.current = false;
+      communitySearch.current?.focus();
+    }
+  }, [page]);
+
+  useEffect(() => {
+    if (menu) navigation.current?.querySelector("a")?.focus();
+  }, [menu]);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!modal || !element) return;
+    const opener = document.activeElement;
+    (element.querySelector<HTMLElement>("input:not([type=hidden]), textarea") ?? element).focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener !== document.body && opener.getClientRects().length) {
+        opener.focus();
+      } else if (menuButton.current?.getClientRects().length) {
+        menuButton.current.focus();
+      }
+    };
+  }, [modal]);
 
   useEffect(() => {
     if (!toast) return;
@@ -352,122 +392,118 @@ function App() {
           ? "개발 버전입니다. 커뮤니티 글과 LAB 제보를 저장하고 발행한 소식을 볼 수 있습니다."
           : "미리보기 버전입니다. 표시된 글과 실험 결과는 예시 데이터입니다."}
       </div>
-      <header>
+      <a className="skip-link" href="#main-content">본문으로 건너뛰기</a>
+      <header onKeyDown={(event) => {
+        if (event.key === "Escape" && menu) {
+          setMenu(false);
+          menuButton.current?.focus();
+        }
+      }}>
         <div className="header-inner">
-          <button className="brand" onClick={() => go("home")}>
-            <span className="brand-icon" aria-hidden="true">
-              <Terminal size={17} />
-            </span>
+          <Link className="brand" to={paths.home} onClick={() => setMenu(false)}>
+            <span className="brand-icon" aria-hidden="true"><Terminal size={17} /></span>
             <span>Local AI Lab</span>
-          </button>
-          <nav className={menu ? "open" : ""}>
-            <button
-              className={page === "community" ? "active" : ""}
-              onClick={() => go("community")}
-            >
-              커뮤니티
-            </button>
-            <button
-              className={page === "lab" || page === "benchmark" ? "active" : ""}
-              onClick={() => go("lab")}
-            >
-              LAB
-            </button>
-            <button
-              className={page === "feed" ? "active" : ""}
-              onClick={() => go("feed")}
-            >
-              소식
-            </button>
+          </Link>
+          <nav ref={navigation} id="site-navigation" aria-label="주 메뉴" className={menu ? "open" : undefined}>
+            {mainNavigation.map(({ to, label, icon: Icon }) => {
+              const section = to === paths.lab ? "/lab" : to;
+              const active = pathname === section || pathname.startsWith(section + "/")
+                || (to === paths.community && page === "post")
+                || (to === paths.lab && page === "devices");
+              return (
+                <Link key={to} to={to} onClick={() => setMenu(false)}
+                  aria-current={active ? (pathname === to ? "page" : "location") : undefined}>
+                  <Icon size={16} aria-hidden="true" /> {label}
+                </Link>
+              );
+            })}
+            <div className="mobile-account">
+              {session?.username ? (
+                <>
+                  {session.admin && <Link to="/admin" onClick={() => setMenu(false)}>신고 관리</Link>}
+                  <button type="button" onClick={() => { setMenu(false); void signOut(); }}>로그아웃</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => { setMenu(false); setModal("login"); }}>로그인</button>
+                  {postsApiEnabled && (
+                    <button type="button" onClick={() => { setMenu(false); setModal("signup"); }}>회원가입</button>
+                  )}
+                </>
+              )}
+            </div>
           </nav>
-          <div
-            className={
-              postsApiEnabled ? "header-right account-enabled" : "header-right"
-            }
-          >
-            <button
-              className="search-icon"
-              aria-label="검색"
-              onClick={() => {
-                go("community");
-                setTimeout(
-                  () =>
-                    document
-                      .querySelector<HTMLInputElement>(".search-input")
-                      ?.focus(),
-                  50,
-                );
-              }}
-            >
-              <Search size={19} />
+          <div className="header-right">
+            <button className="search-icon" aria-label="게시글 검색으로 이동" onClick={() => {
+              setMenu(false);
+              if (page === "community") communitySearch.current?.focus();
+              else {
+                focusSearchOnArrival.current = true;
+                navigate(paths.community);
+              }
+            }}>
+              <Search size={19} aria-hidden="true" />
             </button>
             {session?.username ? (
               <>
-                {session.admin && (
-                  <Link to="/admin" className="text-link">
-                    신고 관리
-                  </Link>
-                )}
-                <button className="signup" onClick={signOut}>
-                  로그아웃
-                </button>
+                {session.admin && <Link to="/admin" className="text-link desktop-account">신고 관리</Link>}
+                <button className="signup desktop-account" onClick={signOut}>로그아웃</button>
               </>
             ) : (
               <>
-                <button className="login" onClick={() => setModal("login")}>
-                  로그인
-                </button>
-                <button
-                  className="signup"
-                  onClick={() => setModal(postsApiEnabled ? "signup" : "login")}
-                >
+                <button className="login desktop-account" onClick={() => setModal("login")}>로그인</button>
+                <button className="signup desktop-account" onClick={() => setModal(postsApiEnabled ? "signup" : "login")}>
                   {postsApiEnabled ? "회원가입" : "시작하기"}
                 </button>
               </>
             )}
-            <button
-              className="mobile-menu"
-              aria-label="메뉴 열기"
-              onClick={() => setMenu(!menu)}
-            >
-              {menu ? <X /> : <Menu />}
+            <button ref={menuButton} className="mobile-menu"
+              aria-label={menu ? "메뉴 닫기" : "메뉴 열기"}
+              aria-expanded={menu} aria-controls="site-navigation" onClick={() => setMenu(!menu)}>
+              {menu ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
             </button>
           </div>
         </div>
       </header>
-      <main className={page === "home" ? "home" : undefined}>
+      <main id="main-content" tabIndex={-1} className={page === "home" ? "home" : undefined}>
         {page === "home" && (
           <>
-            <div className="home-toolbar">
-              <h1>로컬 AI 커뮤니티</h1>
-              <form
-                className="home-search"
-                onSubmit={(event) => {
+            <section className="home-intro" aria-labelledby="home-heading">
+              <div className="home-intro-content">
+                <h1 id="home-heading">로컬 AI 커뮤니티</h1>
+                <p>GPU별 실행 사례를 찾고, 써본 사람들과 경험을 나눠보세요.</p>
+                <form className="home-search" onSubmit={(event) => {
                   event.preventDefault();
-                  const query = String(
-                    new FormData(event.currentTarget).get("q") ?? "",
-                  ).trim();
-                  navigate(
-                    query
-                      ? "/community?" + new URLSearchParams({ q: query })
-                      : paths.community,
-                  );
-                }}
-              >
-                <label className="search-box">
-                  <Search size={16} aria-hidden="true" />
-                  <input
-                    type="search"
-                    name="q"
-                    aria-label="커뮤니티 검색"
-                    placeholder="게시글, GPU, 모델 검색"
-                  />
-                </label>
-                <button className="outline" type="submit">
-                  검색
-                </button>
-              </form>
-            </div>
+                  const fields = new FormData(event.currentTarget);
+                  const keyword = String(fields.get("q") ?? "").trim();
+                  const target = fields.get("scope") === "lab" ? paths.lab : paths.community;
+                  navigate(keyword ? target + "?" + new URLSearchParams({ q: keyword }) : target);
+                }}>
+                  <select name="scope" aria-label="검색 범위">
+                    <option value="community">게시글</option>
+                    <option value="lab">실행 사례</option>
+                  </select>
+                  <label className="search-box">
+                    <Search size={18} aria-hidden="true" />
+                    <input type="search" name="q" aria-label="검색어" placeholder="예: Ollama, RTX 3060" />
+                  </label>
+                  <button className="primary" type="submit">검색</button>
+                </form>
+              </div>
+              <section className="home-lab" aria-labelledby="home-lab-heading">
+                <h2 id="home-lab-heading"><Cpu size={18} aria-hidden="true" /> 호환성 LAB</h2>
+                <ul className="home-lab-links">
+                  <li><Link to={paths.lab}>GPU·모델 실행 사례 <ArrowRight size={16} aria-hidden="true" /></Link></li>
+                  <li><Link to={benchmarkPath}>WebGPU 벤치마크 <Gauge size={17} aria-hidden="true" /></Link></li>
+                  {postsApiEnabled && (
+                    <li className="home-catalog-links">
+                      <Link to="/lab/hardware">GPU 카탈로그</Link>
+                      <Link to="/lab/models">모델 카탈로그</Link>
+                    </li>
+                  )}
+                </ul>
+              </section>
+            </section>
             <div className="home-grid">
               <section className="panel home-posts" data-section="community">
                 <div className="panel-head">
@@ -478,36 +514,19 @@ function App() {
                 </div>
                 <PostList posts={displayedPosts.slice(0, 6)} />
               </section>
-              <aside aria-label="LAB과 인기 주제">
-                <section className="panel" data-section="lab">
+              <aside aria-label="소식과 주제 검색">
+                <section className="panel home-section home-news" data-section="feed">
                   <div className="panel-head">
-                    <h2>호환성 LAB</h2>
+                    <h2>최신 소식</h2>
+                    <Link className="text-link" to={paths.feed}>
+                      전체 소식 <ChevronRight size={14} aria-hidden="true" />
+                    </Link>
                   </div>
-                  <ul className="home-lab-links">
-                    <li>
-                      <Link to={paths.lab}>
-                        GPU·모델 실행 사례 <ChevronRight size={14} />
-                      </Link>
-                    </li>
-                    {postsApiEnabled && (
-                      <>
-                        <li>
-                          <Link to="/lab/hardware">
-                            GPU 카탈로그 <ChevronRight size={14} />
-                          </Link>
-                        </li>
-                        <li>
-                          <Link to="/lab/models">
-                            모델 카탈로그 <ChevronRight size={14} />
-                          </Link>
-                        </li>
-                      </>
-                    )}
-                  </ul>
+                  {postsApiEnabled ? <PublishedFeed limit={3} /> : <News items={news.slice(0, 3)} />}
                 </section>
                 <section className="panel">
                   <div className="panel-head">
-                    <h2>인기 주제</h2>
+                    <h2>주제별 검색</h2>
                   </div>
                   <div className="tag-cloud">
                     {[
@@ -553,26 +572,12 @@ function App() {
                 </p>
               )}
             </section>
-            <section className="panel home-section" data-section="feed">
-              <div className="panel-head">
-                <h2>최신 소식</h2>
-                <Link className="text-link" to={paths.feed}>
-                  전체 소식 <ChevronRight size={14} />
-                </Link>
-              </div>
-              {postsApiEnabled ? (
-                <PublishedFeed limit={3} />
-              ) : (
-                <News items={news} />
-              )}
-            </section>
           </>
         )}
         {page === "community" && (
           <>
             <div className="page-heading">
-              <h1>함께 나누는 이야기</h1>
-              <p>질문부터 작은 발견까지, 로컬 AI에 대한 모든 이야기.</p>
+              <h1>{categoryName ?? "커뮤니티"}</h1>
               <button
                 className="primary write"
                 onClick={() => {
@@ -595,8 +600,8 @@ function App() {
                 <Plus size={18} /> 글쓰기
               </button>
             </div>
-            <div className="toolbar">
-              <div className="tabs">
+            <div className="toolbar community-toolbar">
+              <div className="tabs" role="group" aria-label="게시판 분류">
                 {[["", "전체"], ...Object.entries(categories)].map(
                   ([slug, label]) => (
                     <Link
@@ -616,6 +621,8 @@ function App() {
               <label className="search-box">
                 <Search size={17} />
                 <input
+                  ref={communitySearch}
+                  type="search"
                   className="search-input"
                   aria-label="게시글 검색"
                   placeholder="게시글 검색"
@@ -627,7 +634,7 @@ function App() {
             <div className="panel">
               <div className="panel-head">
                 <div>
-                  전체 이야기 <span className="count">{visible.length}</span>
+                  게시글 <span className="count">{visible.length}건</span>
                 </div>
                 <span className="subtle">최신순</span>
               </div>
@@ -639,7 +646,11 @@ function App() {
               <PostList posts={visible} />
               {!visible.length && (
                 <div className="empty">
-                  검색 결과가 없습니다. 다른 검색어를 입력해 보세요.
+                  <p>{query ? "검색 결과가 없습니다." : "등록된 게시글이 없습니다."}</p>
+                  {query && <button className="outline" onClick={() => {
+                    updateSearch("q", "");
+                    communitySearch.current?.focus();
+                  }}>검색어 지우기</button>}
                 </div>
               )}
             </div>
@@ -648,10 +659,7 @@ function App() {
         {page === "lab" && (
           <>
             <div className="page-heading lab-heading">
-              <h1>내 환경에서, 어디까지?</h1>
-              <p>
-                다른 사용자의 실험을 살펴보고 나에게 맞는 조합을 찾아보세요.
-              </p>
+              <h1>GPU·모델 호환성</h1>
               <button
                 className="primary write"
                 onClick={() => {
@@ -680,44 +688,48 @@ function App() {
                 </>
               )}
             </div>
-            <div className="lab-search">
-              <label className="search-box">
-                <Search size={19} />
-                <input
-                  className="search-input"
-                  aria-label="실행 사례 검색"
-                  placeholder="GPU, 모델, 실행 엔진으로 검색해 보세요"
-                  value={query}
-                  onChange={(e) => updateSearch("q", e.target.value)}
-                />
-              </label>
-            </div>
-            <div className="report-filters">
-              {filters.map(({ field, label }) => (
-                <label className="field" key={field}>
-                  {label}
-                  <select
-                    aria-label={label}
-                    value={search.get(field) ?? ""}
-                    onChange={(event) =>
-                      updateSearch(field, event.target.value)
-                    }
-                  >
-                    <option value="">전체</option>
-                    {[
-                      ...new Set([
-                        ...availableReports.map((report) => report[field]),
-                        ...((search.get(field) ?? "")
-                          ? [search.get(field)!]
-                          : []),
-                      ]),
-                    ].map((option) => (
-                      <option key={option}>{option}</option>
-                    ))}
-                  </select>
+            <section className="panel lab-discovery" aria-label="실행 사례 검색과 필터">
+              <div className="lab-search">
+                <label className="search-box">
+                  <Search size={19} />
+                  <input
+                    className="search-input"
+                    ref={labSearch}
+                    type="search"
+                    aria-label="실행 사례 검색"
+                    placeholder="GPU, 모델, 실행 엔진으로 검색해 보세요"
+                    value={query}
+                    onChange={(e) => updateSearch("q", e.target.value)}
+                  />
                 </label>
-              ))}
-            </div>
+              </div>
+              <div className="report-filters">
+                {filters.map(({ field, label }) => (
+                  <label className="field" key={field}>
+                    {label}
+                    <select
+                      aria-label={label}
+                      value={search.get(field) ?? ""}
+                      onChange={(event) =>
+                        updateSearch(field, event.target.value)
+                      }
+                    >
+                      <option value="">전체</option>
+                      {[
+                        ...new Set([
+                          ...availableReports.map((report) => report[field]),
+                          ...((search.get(field) ?? "")
+                            ? [search.get(field)!]
+                            : []),
+                        ]),
+                      ].map((option) => (
+                        <option key={option}>{option}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </section>
             <div className="result-heading">
               <div>
                 <h2>
@@ -729,9 +741,15 @@ function App() {
                     : "사용자 제보 예시 · 측정 조건에 따라 결과가 달라질 수 있습니다."}
                 </p>
               </div>
-              <span className="sample-badge">
-                {postsApiEnabled ? "사용자 제보" : "샘플 데이터"}
-              </span>
+              {(query || filters.some(({ field }) => search.has(field))) && (
+                <button className="outline" type="button" onClick={() => {
+                  const next = new URLSearchParams(search);
+                  next.delete("q");
+                  filters.forEach(({ field }) => next.delete(field));
+                  setSearch(next, { replace: true });
+                  labSearch.current?.focus();
+                }}>필터 초기화</button>
+              )}
             </div>
             <ReportCards items={shownReports} />
             {labReports?.error && (
@@ -792,7 +810,6 @@ function App() {
           <>
             <div className="page-heading">
               <h1>로컬 AI 소식</h1>
-              <p>새로운 모델과 도구, 알아두면 좋은 소식들을 모았습니다.</p>
             </div>
             {!postsApiEnabled && (
               <div className="info-note">
@@ -911,16 +928,33 @@ function App() {
             <div className="footer-brand">Local AI Lab</div>
           </div>
           <div className="footer-links">
-            <button onClick={() => go("community")}>커뮤니티</button>
-            <button onClick={() => go("lab")}>LAB</button>
-            <button onClick={() => go("feed")}>소식</button>
+            {mainNavigation.map(({ to, label }) => <Link key={to} to={to}>{label}</Link>)}
           </div>
         </div>
         <div className="footer-bottom">© 2026 Local AI Lab</div>
       </footer>
       {modal && (
         <div className="overlay" onClick={() => !saving && setModal("")}>
-          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+          <div ref={dialog} className="dialog" role="dialog" aria-modal="true" tabIndex={-1}
+            aria-label={{ login: "로그인", signup: "회원가입", write: "게시글 작성", experiment: "실험 기록" }[modal]}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !saving) {
+                event.preventDefault();
+                setModal("");
+              }
+              if (event.key !== "Tab") return;
+              const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
+                "a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled)",
+              )].filter((control) => control.getClientRects().length > 0);
+              const first = controls[0];
+              const last = controls.at(-1);
+              const boundary = event.shiftKey ? first : last;
+              if (!first || document.activeElement === boundary || document.activeElement === event.currentTarget) {
+                event.preventDefault();
+                (event.shiftKey ? last : first)?.focus();
+              }
+            }}>
             <button
               className="close"
               aria-label="닫기"
@@ -1067,7 +1101,7 @@ function PostList({ posts }: { posts: Post[] }) {
           to={"/posts/" + p.id}
           state={{ from }}
         >
-          <div className="avatar">{p.icon}</div>
+          <div className="avatar" aria-hidden="true">{p.icon}</div>
           <div className="post-content">
             <div className="post-top">
               <span
@@ -1092,10 +1126,10 @@ function PostList({ posts }: { posts: Post[] }) {
           </div>
           <div className="post-metrics">
             <span>
-              <ThumbsUp size={14} /> {p.likes}
+              <ThumbsUp size={14} aria-hidden="true" /> <span className="visually-hidden">추천 </span>{p.likes}
             </span>
             <span>
-              <MessageSquare size={14} /> {p.comments}
+              <MessageSquare size={14} aria-hidden="true" /> <span className="visually-hidden">댓글 </span>{p.comments}
             </span>
           </div>
         </Link>

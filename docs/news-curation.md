@@ -22,6 +22,18 @@
 - 수집 URL은 서버의 고정 출처에서만 선택한다. 연결·읽기 시간 제한, 응답 크기 상한, 리다이렉트 제한과 외부 XML 엔티티 차단을 적용한다. 프록시 환경은 HTTP 방식 `HTTPS_PROXY`와 JVM의 환경 CA를 사용할 수 있다.
 - 정기 수집은 실행 중인 서버에서 선택적으로 가동한다. 기본 일정은 매일 오전 9시(한국 시간)이며 동일 분의 정기 실행은 출처별로 한 번만 기록한다. 추가 출처, LAB 연결, 정기 수집에 이은 자동 요약은 후속 범위다. [정기 수집 운영](deployment.md#소식-정기-수집)
 
+### Firecrawl 원문 추출 비교
+
+2026-12-08에 공개 원문 10건을 선정했다. GitHub의 Ollama 릴리스·태그 3건, llama.cpp README·릴리스 2건, ComfyUI와 WebLLM README 2건은 동일한 HTML을 저장해 현재 Jsoup 파서와 Firecrawl Local 0.1.1의 기본 본문 추출을 비교했다. Firecrawl에는 저장한 HTML을 로컬에서 제공했다. 한국어 요약용 발췌 한도인 6,000자 안에서 문서별로 선정한 문구가 남는지, 메뉴·안내 문구가 섞이는지 확인했다.
+
+| 결과 | 현재 Jsoup | Firecrawl Local |
+| --- | --- | --- |
+| 확인 문구 포함 | 7/7 | 링크 표기를 평문으로 정규화한 뒤 7/7 |
+| GitHub 세션 안내가 출력에 포함된 문서 | 0/7 | 7/7 |
+| 원문 URL 직접 요청 | GitHub 7건 성공 | Cloud 프록시 주소가 Firecrawl Local에서 허용되지 않아 7건 실패 |
+
+나머지 Hugging Face 블로그·모델과 Hacker News 각 대상 URL 3건은 Cloud 프록시 제한으로 비교하지 못했다. 현재 표본에서는 원문 성공률이나 본문 품질 개선이 확인되지 않아 운영 추출기로 채택을 보류한다. 기존 추출이 실패했으나 원문에 정상 접근할 수 있는 사례가 모이면 이를 중심으로 다시 비교한다. [Firecrawl Local](https://github.com/firecrawl/firecrawl/tree/main/apps/local)
+
 ## 1. 개발 목적
 
 GeekNews와 Hacker News의 뉴스 큐레이션 방식을 참고하여 로컬 AI 관련 기술 소식을 자동으로 수집, 분류, 번역, 요약하고 사용자에게 제공하는 시스템을 구축한다.

@@ -1,5 +1,13 @@
 # 테스트 및 변경 검증
 
+## 장애 재현과 완료 판단
+
+1. 실패한 단계, 사용한 URL·입력, HTTP 상태 또는 화면 메시지를 기록하고 같은 조건으로 재현한다. 실패하는 사례와 정상 사례를 대조해 수집, 원문 추출, 모델 응답, 저장, 공개 조회 중 어디서 달라지는지 확인한다. 비밀값과 원문 전문은 로그에 남기지 않는다.
+2. 실패 원인 하나를 가정하고 같은 입력에서 필요한 부분만 바꿔 다시 확인한다. 수정 후에는 처음 실패한 흐름과 정상 사례를 재검증한다.
+3. 격리 환경에서는 원문 가져오기 → 한국어 요약 적용 → 초안 저장과 우선 정렬 → 승인 → 비로그인 공개 조회까지 확인한다. 요약에 모의 응답을 사용했다면 결과에 표시한다. 운영 배포는 Render의 라이브 커밋과 운영 화면에서 직접 확인한 범위를 기록한다.
+
+재현과 완료 확인 방식은 Superpowers의 [Systematic Debugging](https://github.com/obra/superpowers/tree/main/skills/systematic-debugging) 및 [Verification Before Completion](https://github.com/obra/superpowers/tree/main/skills/verification-before-completion)을 참고한다.
+
 ## 현재 명령
 
 저장소 루트에서 Node.js 24를 사용한다.
