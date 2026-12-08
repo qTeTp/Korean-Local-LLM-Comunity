@@ -27,7 +27,7 @@ class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/feed", "/api/feed/*").permitAll()
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/healthz",
                     "/community", "/community/*", "/posts/*", "/lab", "/lab/**",
-                    "/my/devices", "/feed", "/feed/*", "/admin", "/admin/feed").permitAll()
+                    "/my/devices", "/my/profile", "/feed", "/feed/*", "/admin", "/admin/feed").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(
                 (request, response, exception) -> response.setStatus(HttpServletResponse.SC_UNAUTHORIZED)))

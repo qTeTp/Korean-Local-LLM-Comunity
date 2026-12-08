@@ -13,7 +13,7 @@ class RenderWebConfiguration implements WebMvcConfigurer {
         for (String path : new String[] {
             "/", "/community", "/community/{category}", "/posts/{id}",
             "/lab", "/lab/compatibility", "/lab/hardware", "/lab/models", "/lab/benchmark",
-            "/lab/experiments/{id}", "/my/devices", "/feed", "/feed/{id}",
+            "/lab/experiments/{id}", "/my/devices", "/my/profile", "/feed", "/feed/{id}",
             "/admin", "/admin/feed"
         }) {
             registry.addViewController(path).setViewName("forward:/index.html");

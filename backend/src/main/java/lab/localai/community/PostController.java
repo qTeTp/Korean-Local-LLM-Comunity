@@ -28,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PostController {
     private static final String POSTS = """
         SELECT p.id, p.category, p.title, p.body, p.created_at, u.username AS author,
+            u.display_name AS author_display_name,
             (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
             (SELECT count(*) FROM comments c WHERE c.post_id = p.id) AS comments
         FROM posts p LEFT JOIN users u ON u.id = p.author_id
@@ -119,11 +120,11 @@ public class PostController {
         return new Post(row.getObject("id", UUID.class), row.getString("category"),
             row.getString("title"), row.getString("body"),
             row.getObject("created_at", OffsetDateTime.class),
-            row.getString("author"), row.getLong("likes"), row.getLong("comments"));
+            row.getString("author"), row.getString("author_display_name"), row.getLong("likes"), row.getLong("comments"));
     }
 
     public record PostInput(String category, String title, String body) {}
 
     public record Post(UUID id, String category, String title, String body, OffsetDateTime createdAt,
-                       String author, long likes, long comments) {}
+                       String author, String authorDisplayName, long likes, long comments) {}
 }

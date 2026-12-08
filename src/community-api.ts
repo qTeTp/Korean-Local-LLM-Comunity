@@ -8,11 +8,13 @@ type Comment = {
   id: string;
   parentId: string | null;
   author: string;
+  authorDisplayName?: string | null;
   body: string;
   createdAt: string;
 };
 
 export type Activity = { comments: Comment[]; likes: number; liked: boolean };
+export type Profile = { username: string; displayName: string | null };
 
 export type Report = {
   id: string;
@@ -26,6 +28,19 @@ export type Report = {
 export async function getSession(signal?: AbortSignal): Promise<Session> {
   const response = await fetch("/api/session", { signal });
   if (!response.ok) throw new Error("로그인 상태를 확인하지 못했습니다.");
+  return response.json();
+}
+
+export async function getProfile(signal: AbortSignal): Promise<Profile> {
+  const response = await fetch("/api/profile", { signal });
+  if (!response.ok) throw new Error("프로필을 불러오지 못했습니다.");
+  return response.json();
+}
+
+export async function saveProfile(displayName: string): Promise<Profile> {
+  const response = await change("/api/profile", "PUT", { displayName }, {
+    400: "표시 이름은 24자 이내로 입력해 주세요. 줄바꿈과 제어 문자는 사용할 수 없습니다.",
+  });
   return response.json();
 }
 

@@ -7,9 +7,12 @@ import {
   change,
   errorMessage,
   getActivity,
+  getProfile,
   getReports,
   postPath,
+  saveProfile,
   type Activity,
+  type Profile,
   type Report,
   type Session,
 } from "./community-api";
@@ -89,6 +92,80 @@ export function AccountForm({
       >
         {register ? "이미 계정이 있어요" : "회원가입"}
       </button>
+    </form>
+  );
+}
+
+export function ProfilePanel() {
+  const [profile, setProfile] = useState<Profile>();
+  const [displayName, setDisplayName] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>();
+
+  useEffect(() => {
+    const request = new AbortController();
+    getProfile(request.signal)
+      .then((data) => {
+        setProfile(data);
+        setDisplayName(data.displayName ?? "");
+      })
+      .catch((error) => {
+        if (!request.signal.aborted) setLoadError(errorMessage(error));
+      });
+    return () => request.abort();
+  }, [attempt]);
+
+  if (loadError) {
+    return (
+      <div className="panel profile-panel">
+        <p role="alert">{loadError}</p>
+        <button className="outline" onClick={() => {
+          setLoadError("");
+          setAttempt((previous) => previous + 1);
+        }}>다시 불러오기</button>
+      </div>
+    );
+  }
+  if (!profile) return <p className="empty" role="status">프로필을 불러오는 중입니다.</p>;
+
+  return (
+    <form className="panel profile-panel" onSubmit={async (event) => {
+      event.preventDefault();
+      if (saving) return;
+      setSaving(true);
+      setFeedback(undefined);
+      try {
+        const updated = await saveProfile(displayName);
+        setProfile(updated);
+        setDisplayName(updated.displayName ?? "");
+        setFeedback({ text: "프로필을 저장했습니다." });
+      } catch (error) {
+        setFeedback({ text: errorMessage(error), error: true });
+      } finally {
+        setSaving(false);
+      }
+    }}>
+      <dl className="profile-identity">
+        <dt>로그인 아이디</dt>
+        <dd>{profile.username}</dd>
+      </dl>
+      <label className="field">
+        표시 이름
+        <input value={displayName} autoComplete="nickname" maxLength={24} disabled={saving}
+          aria-describedby="profile-name-help" onChange={(event) => {
+            setDisplayName(event.target.value);
+            setFeedback(undefined);
+          }} />
+      </label>
+      <p id="profile-name-help" className="form-note">
+        게시글과 댓글에 표시됩니다. 비워 두면 로그인 아이디를 사용합니다.
+      </p>
+      <button className="primary" type="submit" disabled={saving || displayName === (profile.displayName ?? "")}>
+        {saving ? "저장 중…" : "프로필 저장"}
+      </button>
+      {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
     </form>
   );
 }
@@ -193,7 +270,7 @@ export function PostActivity({
         .filter((item) => !item.parentId)
         .map((item) => (
           <div key={item.id} className="community-comment">
-            <strong>{item.author}</strong>
+            <strong>{item.authorDisplayName ?? item.author}</strong>
             <p>{item.body}</p>
             {username && (
               <button className="text-link" onClick={() => setReplyTo(item.id)}>
@@ -204,7 +281,7 @@ export function PostActivity({
               .filter((reply) => reply.parentId === item.id)
               .map((reply) => (
                 <div key={reply.id} className="community-reply">
-                  <strong>{reply.author}</strong>
+                  <strong>{reply.authorDisplayName ?? reply.author}</strong>
                   <p>{reply.body}</p>
                 </div>
               ))}

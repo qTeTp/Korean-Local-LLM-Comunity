@@ -41,7 +41,7 @@ import {
   postsApiEnabled,
   type Category,
 } from "./posts-api";
-import { AccountForm, ModerationPanel, PostActivity } from "./community-panels";
+import { AccountForm, ModerationPanel, PostActivity, ProfilePanel } from "./community-panels";
 import {
   change,
   errorMessage,
@@ -156,6 +156,8 @@ function App() {
                 : postsApiEnabled &&
                     (pathname === "/lab/hardware" || pathname === "/lab/models")
                   ? "catalog"
+                  : postsApiEnabled && pathname === "/my/profile"
+                    ? "profile"
                   : postsApiEnabled && pathname === "/my/devices"
                     ? "devices"
                     : postsApiEnabled && pathname === "/lab/experiments/new"
@@ -420,6 +422,7 @@ function App() {
             <div className="mobile-account">
               {session?.username ? (
                 <>
+                  <Link to="/my/profile" onClick={() => setMenu(false)}>내 프로필</Link>
                   {session.admin && <Link to="/admin" onClick={() => setMenu(false)}>신고 관리</Link>}
                   <button type="button" onClick={() => { setMenu(false); void signOut(); }}>로그아웃</button>
                 </>
@@ -446,6 +449,7 @@ function App() {
             </button>
             {session?.username ? (
               <>
+                <Link to="/my/profile" className="text-link desktop-account">내 프로필</Link>
                 {session.admin && <Link to="/admin" className="text-link desktop-account">신고 관리</Link>}
                 <button className="signup desktop-account" onClick={signOut}>로그아웃</button>
               </>
@@ -779,6 +783,19 @@ function App() {
           </>
         )}
         {page === "benchmark" && <WebGpuBenchmarkPanel />}
+        {page === "profile" && (
+          <>
+            <div className="page-heading"><h1>내 프로필</h1></div>
+            {session?.username ? (
+              <ProfilePanel key={session.username} />
+            ) : (
+              <div className="panel profile-panel">
+                <p>프로필을 보려면 로그인해 주세요.</p>
+                <button className="primary" onClick={() => setModal("login")}>로그인</button>
+              </div>
+            )}
+          </>
+        )}
         {page === "catalog" && (
           <CatalogPanel
             key={pathname}

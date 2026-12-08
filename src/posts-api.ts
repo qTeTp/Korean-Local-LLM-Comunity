@@ -10,6 +10,7 @@ type StoredPost = {
   body: string;
   createdAt: string;
   author: string | null;
+  authorDisplayName?: string | null;
   likes: number;
   comments: number;
 };
@@ -29,7 +30,7 @@ function toPost(post: StoredPost): Post {
     title: post.title,
     desc: post.body,
     time: dateFormat.format(new Date(post.createdAt)),
-    user: post.author ?? "익명",
+    user: post.authorDisplayName ?? post.author ?? "익명",
     likes: post.likes,
     comments: post.comments,
     tags: [],

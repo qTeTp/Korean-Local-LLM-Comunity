@@ -69,7 +69,7 @@ header {
   padding: 0 24px;
   display: flex;
   align-items: center;
-  gap: 64px;
+  gap: clamp(16px, 4.4vw, 64px);
 }
 .brand {
   background: none;
@@ -172,6 +172,9 @@ header {
   display: flex;
   align-items: center;
   gap: 20px;
+}
+.header-right .desktop-account {
+  white-space: nowrap;
 }
 .header-right button {
   border: 0;
@@ -928,6 +931,22 @@ a:focus-visible {
   color: var(--danger);
   font-size: 12px;
   font-weight: 700;
+}
+
+.profile-panel {
+  max-width: 520px;
+  padding: clamp(16px, 4vw, 28px);
+}
+.profile-identity {
+  margin: 0 0 20px;
+}
+.profile-identity dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.profile-identity dd {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
 }
 
 .community-actions {

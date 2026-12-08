@@ -26,13 +26,14 @@ class PostActivityController {
     Activity activity(@PathVariable UUID postId, Principal member) {
         requirePost(postId, false);
         List<Comment> comments = database.sql("""
-            SELECT c.id, c.parent_id, u.username, c.body, c.created_at
+            SELECT c.id, c.parent_id, u.username, u.display_name, c.body, c.created_at
             FROM comments c JOIN users u ON u.id = c.author_id
             WHERE c.post_id = :post ORDER BY c.created_at, c.id
             """)
             .param("post", postId)
             .query((row, index) -> new Comment(row.getObject("id", UUID.class),
                 row.getObject("parent_id", UUID.class), row.getString("username"),
+                row.getString("display_name"),
                 row.getString("body"), row.getObject("created_at", OffsetDateTime.class))).list();
         LikeStatus likes = database.sql("""
             SELECT count(*) AS likes, count(*) FILTER (WHERE u.username = :member) > 0 AS liked
@@ -106,6 +107,6 @@ class PostActivityController {
     record CommentInput(String body, UUID parentId) {}
     record ReportInput(String reason) {}
     record LikeStatus(long likes, boolean liked) {}
-    record Comment(UUID id, UUID parentId, String author, String body, OffsetDateTime createdAt) {}
+    record Comment(UUID id, UUID parentId, String author, String authorDisplayName, String body, OffsetDateTime createdAt) {}
     record Activity(List<Comment> comments, long likes, boolean liked) {}
 }
