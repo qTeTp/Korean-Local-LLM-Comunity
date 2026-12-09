@@ -1,5 +1,6 @@
 import { change, postPath } from "./community-api";
 import { categories, type Post } from "./sample-data";
+import type { PostLabLinks, PostLabSelection } from "./lab-api";
 
 export type Category = keyof typeof categories;
 
@@ -14,6 +15,7 @@ type StoredPost = {
   likes: number;
   comments: number;
   views?: number;
+  lab?: PostLabLinks;
 };
 
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {
@@ -35,6 +37,7 @@ function toPost(post: StoredPost): Post {
     likes: post.likes,
     comments: post.comments,
     views: post.views,
+    lab: post.lab,
     tags: [],
     icon: "🙂",
   };
@@ -69,12 +72,9 @@ export async function createPost(
   category: Category,
   title: string,
   body: string,
+  lab: PostLabSelection,
 ): Promise<Post> {
-  const response = await change("/api/posts", "POST", {
-    category,
-    title,
-    body,
-  });
+  const response = await change("/api/posts", "POST", { category, title, body, lab }, postErrors);
   return toPost(await response.json());
 }
 
@@ -83,7 +83,10 @@ export async function updatePost(
   category: Category,
   title: string,
   body: string,
+  lab: PostLabSelection,
 ): Promise<Post> {
-  const response = await change(postPath(id), "PUT", { category, title, body });
+  const response = await change(postPath(id), "PUT", { category, title, body, lab }, postErrors);
   return toPost(await response.json());
 }
+
+const postErrors = { 400: "제목·내용의 길이와 연결할 LAB 항목을 확인해 주세요." };

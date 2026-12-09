@@ -98,6 +98,25 @@ class PostActivityController {
         if (created == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
     }
 
+    @PostMapping(value = "/comments/{commentId}/reports", consumes = "application/json")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public void reportComment(@PathVariable UUID postId, @PathVariable UUID commentId,
+                              @RequestBody ReportInput input, Principal member) {
+        String title = requirePost(postId, true);
+        String body = database.sql("SELECT body FROM comments WHERE id = :id AND post_id = :post FOR KEY SHARE")
+            .param("id", commentId).param("post", postId).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        int created = database.sql("""
+            INSERT INTO comment_reports (id, post_id, post_title, comment_id, comment_body, reporter_id, reason)
+            SELECT :id, :post, :title, :comment, :body, id, :reason FROM users WHERE username = :member
+            ON CONFLICT (comment_id, reporter_id) DO NOTHING
+            """).param("id", UUID.randomUUID()).param("post", postId).param("title", title)
+            .param("comment", commentId).param("body", body)
+            .param("reason", requiredText(input.reason(), 500)).param("member", member.getName()).update();
+        if (created == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
     private String requirePost(UUID postId, boolean lock) {
         return database.sql("SELECT title FROM posts WHERE id = :id" + (lock ? " FOR KEY SHARE" : ""))
             .param("id", postId).query(String.class).optional()

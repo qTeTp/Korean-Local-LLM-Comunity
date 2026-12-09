@@ -55,9 +55,10 @@ import {
   ExperimentDetail,
   ExperimentForm,
   LabWorkspace,
+  PostLabFields,
   useLabData,
 } from "./lab-panels";
-import type { Experiment } from "./lab-api";
+import type { Experiment, PostLabSelection } from "./lab-api";
 import { FeedAdmin, FeedDetail, PublishedFeed } from "./feed-panels";
 import { benchmarkPath } from "./webgpu-benchmark";
 import { WebGpuBenchmarkPanel } from "./webgpu-benchmark-panel";
@@ -77,6 +78,7 @@ const mainNavigation = [
 ] as const;
 
 const viewCountFormat = new Intl.NumberFormat("ko-KR");
+const emptyLabSelection: PostLabSelection = { gpuId: null, modelId: null, experimentId: null };
 
 const categorySlugs = new Map(
   Object.entries(categories).map(([slug, label]) => [label, slug as Category]),
@@ -123,6 +125,7 @@ function App() {
   const [saveError, setSaveError] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [draftLab, setDraftLab] = useState(emptyLabSelection);
   const [toast, setToast] = useState("");
   const query = search.get("q") ?? "";
   const categoryName = Object.hasOwn(categories, category)
@@ -309,8 +312,8 @@ function App() {
     setSaving(true);
     try {
       const post = editingId
-        ? await updatePost(editingId, draftCategory, title.trim(), body.trim())
-        : await createPost(draftCategory, title.trim(), body.trim());
+        ? await updatePost(editingId, draftCategory, title.trim(), body.trim(), draftLab)
+        : await createPost(draftCategory, title.trim(), body.trim(), draftLab);
       setDetail({ id: post.id, post });
       setTitle("");
       setBody("");
@@ -613,6 +616,7 @@ function App() {
                     setBody("");
                   }
                   setEditingId(undefined);
+                  setDraftLab(emptyLabSelection);
                   setSaveError("");
                   setDraftCategory(
                     categoryName ? (category as Category) : "local-llm",
@@ -890,6 +894,22 @@ function App() {
                 </p>
               </header>
               <p className="dialog-body">{selected.desc}</p>
+              {(selected.lab?.gpu || selected.lab?.model || selected.lab?.experiment) && (
+                <section aria-labelledby="post-lab-heading">
+                  <h2 id="post-lab-heading">연결된 LAB 정보</h2>
+                  <ul>
+                    {selected.lab.gpu && <li><Link to={"/lab/hardware?" + new URLSearchParams({ q: selected.lab.gpu.name })}>
+                      GPU · {selected.lab.gpu.name}
+                    </Link></li>}
+                    {selected.lab.model && <li><Link to={"/lab/models?" + new URLSearchParams({ q: selected.lab.model.name })}>
+                      모델 · {selected.lab.model.name}
+                    </Link></li>}
+                    {selected.lab.experiment && <li><Link to={"/lab/experiments/" + selected.lab.experiment.id}>
+                      실험 · {selected.lab.experiment.name}
+                    </Link></li>}
+                  </ul>
+                </section>
+              )}
               <div className="tags">
                 {selected.tags.map((tag) => (
                   <span key={tag}>#{tag}</span>
@@ -905,6 +925,11 @@ function App() {
                         categorySlugs.get(selected.category) ?? "local-llm",
                       );
                       setEditingId(selected.id);
+                      setDraftLab({
+                        gpuId: selected.lab?.gpu?.id ?? null,
+                        modelId: selected.lab?.model?.id ?? null,
+                        experimentId: selected.lab?.experiment?.id ?? null,
+                      });
                       setTitle(selected.title);
                       setBody(selected.desc);
                       setSaveError("");
@@ -1063,6 +1088,10 @@ function App() {
                     placeholder="어떤 이야기를 나누고 싶으신가요?"
                   />
                 </label>
+                {postsApiEnabled && (
+                  <PostLabFields value={draftLab} previous={editingId ? selected?.lab : undefined}
+                    onChange={setDraftLab} disabled={saving} />
+                )}
                 <p className="form-note">
                   {postsApiEnabled
                     ? "등록한 글은 이 환경에서 접속한 사람이 읽을 수 있습니다."

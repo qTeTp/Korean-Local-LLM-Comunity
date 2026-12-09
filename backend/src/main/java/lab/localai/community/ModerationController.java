@@ -22,27 +22,43 @@ class ModerationController {
     @GetMapping
     List<Report> list() {
         return database.sql("""
-            SELECT r.id, r.post_id, r.post_title, u.username, r.reason, r.created_at, r.resolved_at
-            FROM post_reports r JOIN users u ON u.id = r.reporter_id
+            SELECT r.id, r.post_id, r.post_title, u.username, r.reason, r.created_at, r.resolved_at, r.comment_body
+            FROM (
+                SELECT id, post_id, post_title, reporter_id, reason, created_at, resolved_at, NULL::text AS comment_body
+                FROM post_reports
+                UNION ALL
+                SELECT id, post_id, post_title, reporter_id, reason, created_at, resolved_at, comment_body
+                FROM comment_reports
+            ) r JOIN users u ON u.id = r.reporter_id
             ORDER BY r.resolved_at IS NOT NULL, r.created_at DESC, r.id DESC
             """).query((row, index) -> new Report(row.getObject("id", UUID.class),
             row.getObject("post_id", UUID.class), row.getString("post_title"), row.getString("username"),
             row.getString("reason"), row.getObject("created_at", OffsetDateTime.class),
-            row.getObject("resolved_at", OffsetDateTime.class))).list();
+            row.getObject("resolved_at", OffsetDateTime.class), row.getString("comment_body"))).list();
     }
 
     @PutMapping("/{id}/resolve")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void resolve(@PathVariable UUID id, Principal member) {
-        int found = database.sql("""
-            UPDATE post_reports SET
-                resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP),
-                resolved_by = COALESCE(resolved_by, (SELECT id FROM users WHERE username = :member))
-            WHERE id = :id
-            """).param("id", id).param("member", member.getName()).update();
-        if (found == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        boolean found = database.sql("""
+            WITH resolved_post AS (
+                UPDATE post_reports SET
+                    resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP),
+                    resolved_by = COALESCE(resolved_by, (SELECT id FROM users WHERE username = :member))
+                WHERE id = :id
+                RETURNING id
+            ), resolved_comment AS (
+                UPDATE comment_reports SET
+                    resolved_at = COALESCE(resolved_at, CURRENT_TIMESTAMP),
+                    resolved_by = COALESCE(resolved_by, (SELECT id FROM users WHERE username = :member))
+                WHERE id = :id AND NOT EXISTS (SELECT 1 FROM resolved_post)
+                RETURNING id
+            )
+            SELECT EXISTS (SELECT 1 FROM resolved_post UNION ALL SELECT 1 FROM resolved_comment)
+            """).param("id", id).param("member", member.getName()).query(Boolean.class).single();
+        if (!found) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     record Report(UUID id, UUID postId, String postTitle, String reporter, String reason,
-                  OffsetDateTime createdAt, OffsetDateTime resolvedAt) {}
+                  OffsetDateTime createdAt, OffsetDateTime resolvedAt, String commentBody) {}
 }

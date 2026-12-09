@@ -1,4 +1,4 @@
-import type { Experiment } from "./lab-api";
+import type { Experiment, PostLabLinks } from "./lab-api";
 
 export const categories = {
   "local-llm": "로컬 LLM",
@@ -18,6 +18,7 @@ export type Post = {
   likes: number;
   comments: number;
   views?: number;
+  lab?: PostLabLinks;
   tags: string[];
   icon: string;
 };

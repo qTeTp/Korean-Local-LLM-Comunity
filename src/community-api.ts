@@ -23,6 +23,7 @@ export type Report = {
   reporter: string;
   reason: string;
   resolvedAt: string | null;
+  commentBody?: string | null;
 };
 
 export async function getSession(signal?: AbortSignal): Promise<Session> {

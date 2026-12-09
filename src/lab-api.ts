@@ -1,5 +1,9 @@
 export const labPath = "/lab/compatibility";
 
+export type LabReference = { id: string; name: string };
+export type PostLabLinks = { gpu: LabReference | null; model: LabReference | null; experiment: LabReference | null };
+export type PostLabSelection = { gpuId: string | null; modelId: string | null; experimentId: string | null };
+
 export type Catalog = {
   gpus: { id: string; name: string; vramGib: number; sourceUrl: string }[];
   models: {

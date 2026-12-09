@@ -655,11 +655,26 @@ footer {
 }
 .dialog {
   position: relative;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
   background: var(--surface);
   width: min(100%, 520px);
   border-radius: 13px;
   padding: 32px;
   border: 1px solid var(--line);
+}
+.post-lab-fields {
+  margin-block: 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 10px;
+}
+.post-lab-fields summary {
+  cursor: pointer;
+}
+.post-lab-fields select {
+  width: 100%;
+  min-width: 0;
 }
 .dialog h2 {
   font-size: 22px;

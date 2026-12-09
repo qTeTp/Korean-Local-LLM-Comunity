@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { change, errorMessage } from "./community-api";
 import {
   labPath,
@@ -8,6 +8,8 @@ import {
   type Device,
   type Environment,
   type Experiment,
+  type PostLabLinks,
+  type PostLabSelection,
 } from "./lab-api";
 
 export function useLabData<T>(resource: string | undefined, revision = 0) {
@@ -32,7 +34,8 @@ export function useLabData<T>(resource: string | undefined, revision = 0) {
 
 export function CatalogPanel({ kind }: { kind: "hardware" | "models" }) {
   const catalog = useLabData<Catalog>("catalog");
-  const [query, setQuery] = useState("");
+  const [params, setParams] = useSearchParams();
+  const query = params.get("q") ?? "";
   const heading = kind === "hardware" ? "GPU 카탈로그" : "모델 카탈로그";
   const matches = (name: string) =>
     name.toLowerCase().includes(query.trim().toLowerCase());
@@ -49,7 +52,12 @@ export function CatalogPanel({ kind }: { kind: "hardware" | "models" }) {
         <input
           type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            const next = new URLSearchParams(params);
+            if (event.target.value) next.set("q", event.target.value);
+            else next.delete("q");
+            setParams(next, { replace: true });
+          }}
         />
       </label>
       {catalog?.error && <p role="alert">{catalog.error}</p>}
@@ -85,6 +93,46 @@ export function CatalogPanel({ kind }: { kind: "hardware" | "models" }) {
         <p>일치하는 항목이 없습니다.</p>
       )}
     </section>
+  );
+}
+
+export function PostLabFields({ value, previous, onChange, disabled }: {
+  value: PostLabSelection;
+  previous?: PostLabLinks;
+  onChange: (value: PostLabSelection) => void;
+  disabled: boolean;
+}) {
+  const catalog = useLabData<Catalog>("catalog");
+  const experiments = useLabData<Experiment[]>("experiments");
+  const fields = [
+    { key: "gpuId", label: "GPU", options: catalog?.data?.gpus, saved: previous?.gpu },
+    { key: "modelId", label: "모델", options: catalog?.data?.models, saved: previous?.model },
+    { key: "experimentId", label: "공개 LAB 실험", saved: previous?.experiment,
+      options: experiments?.data?.map(({ id, gpu, model, measuredOn }) => ({
+        id, name: `${gpu} · ${model} · ${measuredOn}`,
+      })) },
+  ] as const;
+  return (
+    <details className="post-lab-fields">
+      <summary>LAB 정보 연결 (선택)</summary>
+      {(!catalog || !experiments) && <p className="form-note" role="status">LAB 목록을 불러오는 중입니다.</p>}
+      {(catalog?.error || experiments?.error) && (
+        <p className="form-note" role="alert">일부 LAB 목록을 불러오지 못했습니다.</p>
+      )}
+      {fields.map(({ key, label, options, saved }) => (
+        <label className="field" key={key}>
+          {label}
+          <select value={value[key] ?? ""} disabled={disabled || (!options && !value[key])}
+            onChange={(event) => onChange({ ...value, [key]: event.target.value || null })}>
+            <option value="">연결 안 함</option>
+            {value[key] && !options?.some((option) => option.id === value[key]) && (
+              <option value={value[key]}>{saved?.id === value[key] ? saved.name : "기존 연결"}</option>
+            )}
+            {options?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+      ))}
+    </details>
   );
 }
 

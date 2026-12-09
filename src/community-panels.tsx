@@ -182,9 +182,9 @@ export function PostActivity({
   const [activity, setActivity] = useState<Activity>();
   const [comment, setComment] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
-  const [reporting, setReporting] = useState(false);
+  const [reportTarget, setReportTarget] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [reported, setReported] = useState(false);
+  const [reported, setReported] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const path = postPath(id);
@@ -212,6 +212,52 @@ export function PostActivity({
     }
   }
 
+  function reportButton(target: string, label: string) {
+    const sent = reported.has(target);
+    return (
+      <button className={target === "post" ? "outline" : "text-link"} type="button"
+        disabled={busy || sent} aria-expanded={reportTarget === target}
+        onClick={() => {
+          setReason("");
+          setError("");
+          setReportTarget(reportTarget === target ? null : target);
+        }}>
+        {sent ? "신고 접수됨" : label}
+      </button>
+    );
+  }
+
+  function reportForm(target: string, label: string) {
+    if (reportTarget !== target) return null;
+    return (
+      <form aria-label={label} onSubmit={(event) => {
+        event.preventDefault();
+        const endpoint = target === "post" ? path + "/reports" : path + "/comments/" + target + "/reports";
+        void act(async () => {
+          await change(endpoint, "POST", { reason }, { 409: "이미 신고한 항목입니다." });
+          setReported((previous) => new Set(previous).add(target));
+          setReportTarget(null);
+          setReason("");
+        });
+      }}>
+        <label className="field">
+          신고 사유
+          <textarea required maxLength={500} value={reason} disabled={busy}
+            onChange={(event) => setReason(event.target.value)} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <div className="community-buttons">
+          <button className="primary" disabled={busy}>신고 제출</button>
+          <button className="outline" type="button" disabled={busy} onClick={() => {
+            setReportTarget(null);
+            setReason("");
+            setError("");
+          }}>취소</button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <section className="community-actions">
       <div className="community-buttons">
@@ -229,42 +275,9 @@ export function PostActivity({
         >
           {activity?.liked ? "추천 취소" : "추천"} {activity?.likes ?? 0}
         </button>
-        {username && (
-          <button
-            className="outline"
-            type="button"
-            disabled={reported}
-            onClick={() => setReporting(!reporting)}
-          >
-            {reported ? "신고 접수됨" : "게시글 신고"}
-          </button>
-        )}
+        {username && reportButton("post", "게시글 신고")}
       </div>
-      {reporting && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void act(async () => {
-              await change(path + "/reports", "POST", { reason });
-              setReporting(false);
-              setReported(true);
-            });
-          }}
-        >
-          <label className="field">
-            신고 사유
-            <textarea
-              required
-              maxLength={500}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
-          <button className="primary" disabled={busy}>
-            신고 제출
-          </button>
-        </form>
-      )}
+      {username && reportForm("post", "게시글 신고")}
       <h2>댓글 {activity?.comments.length ?? 0}</h2>
       {activity?.comments
         .filter((item) => !item.parentId)
@@ -273,9 +286,13 @@ export function PostActivity({
             <strong>{item.authorDisplayName ?? item.author}</strong>
             <p>{item.body}</p>
             {username && (
-              <button className="text-link" onClick={() => setReplyTo(item.id)}>
-                답글
-              </button>
+              <>
+                <div className="community-buttons">
+                  <button className="text-link" onClick={() => setReplyTo(item.id)}>답글</button>
+                  {reportButton(item.id, "댓글 신고")}
+                </div>
+                {reportForm(item.id, "댓글 신고")}
+              </>
             )}
             {activity.comments
               .filter((reply) => reply.parentId === item.id)
@@ -283,6 +300,12 @@ export function PostActivity({
                 <div key={reply.id} className="community-reply">
                   <strong>{reply.authorDisplayName ?? reply.author}</strong>
                   <p>{reply.body}</p>
+                  {username && (
+                    <>
+                      {reportButton(reply.id, "답글 신고")}
+                      {reportForm(reply.id, "답글 신고")}
+                    </>
+                  )}
                 </div>
               ))}
           </div>
@@ -329,7 +352,7 @@ export function PostActivity({
           로그인하고 댓글 쓰기
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !reportTarget && <p role="alert">{error}</p>}
     </section>
   );
 }
@@ -431,12 +454,16 @@ export function ModerationPanel() {
                   {report.resolvedAt ? <Check size={13} aria-hidden /> : <Clock3 size={13} aria-hidden />}
                   {report.resolvedAt ? "처리 완료" : "처리 대기"}
                 </span>
+                <span>{report.commentBody != null ? "댓글" : "게시글"}</span>
                 <span>신고자 {report.reporter}</span>
                 {report.resolvedAt && (
                   <time dateTime={report.resolvedAt}>{reportTime.format(new Date(report.resolvedAt))}</time>
                 )}
               </div>
               <h3>{report.postTitle}</h3>
+              {report.commentBody != null && (
+                <p className="admin-report-reason">신고된 댓글 · {report.commentBody}</p>
+              )}
               <p className="admin-report-reason">{report.reason}</p>
             </div>
             <div className="admin-row-actions">
